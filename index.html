@@ -98,7 +98,7 @@ const gaps = [120,130,110,140,125,115,135,120];
 let done = LEVELS.map(() => false);
 let playTime = 0, testOn = false, realSnap = null;
 let lbCol = null, lbDoc = null, myUid = null, lbTimer = 0;
-let save = { coins: 0, skins: ['red'], hats: [], skin: 'red', hat: null, name: '' };
+let save = { coins: 0, skins: ['red'], hats: [], skin: 'red', hat: null, name: '', usedCodes: [] };
 try {
   const d = JSON.parse(localStorage.getItem('pk_done'));
   if (Array.isArray(d)) d.forEach((v, i) => { if (i < done.length) done[i] = !!v; });
@@ -106,6 +106,7 @@ try {
   const sv = JSON.parse(localStorage.getItem('pk_save'));
   if (sv && typeof sv === 'object') save = { ...save, ...sv };
 } catch (e) {}
+if (!Array.isArray(save.usedCodes)) save.usedCodes = [];
 const realSave = () => testOn ? realSnap.save : save, realDone = () => testOn ? realSnap.done : done;
 function localWrite() {
   try {
@@ -252,6 +253,7 @@ updateMu();
 const syncEl = document.getElementById('sync'), scode = document.getElementById('scode');
 const smsg = document.getElementById('smsg'), sstat = document.getElementById('sstat');
 let cloudDoc = null, cloudTimer = 0, cloudStatus = 'Konto Claude: łączenie…';
+const REDEEMABLE_CODES = ['secret', 'miki'];
 function setStatus() { sstat.textContent = cloudStatus; }
 function openSync(focusName) {
   for (const k in keys) keys[k] = false;
@@ -262,18 +264,19 @@ function closeSync() { syncEl.hidden = true; }
 const okSkin = id => typeof id === 'string' && (SKINS.some(k => k.id === id) || /^ch:\d{1,4}$/.test(id));
 function pack() {
   const S = realSave();
-  return { v: 1, ts: S.ts || 0, coins: S.coins, skins: S.skins, hats: S.hats, skin: S.skin, hat: S.hat, name: S.name || '', time: Math.floor(playTime), done: realDone() };
+  return { v: 1, ts: S.ts || 0, coins: S.coins, skins: S.skins, hats: S.hats, skin: S.skin, hat: S.hat, name: S.name || '', usedCodes: S.usedCodes || [], time: Math.floor(playTime), done: realDone() };
 }
 // nowszy zapis wygrywa (monety, wybrany wygląd); zdobyte przedmioty i ukończone poziomy sumują się
 function mergeData(r) {
   if (testOn || !r || typeof r !== 'object') return false;
   const rs = Array.isArray(r.skins) ? r.skins.filter(okSkin) : [], rh = Array.isArray(r.hats) ? r.hats.filter(h => HATS.some(x => x.id === h)) : [];
   const skins = [...new Set([...save.skins, ...rs])], hats = [...new Set([...save.hats, ...rh])];
+  const usedCodes = [...new Set([...(save.usedCodes || []), ...(Array.isArray(r.usedCodes) ? r.usedCodes : [])].filter(code => REDEEMABLE_CODES.includes(code)))];
   const newer = (r.ts || 0) > (save.ts || 0), base = newer ? r : save;
   const rn = r.name ? String(r.name).slice(0, 16) : '', nm = newer && rn ? rn : (save.name || rn);
   save = { coins: Math.max(0, Math.floor(Number(base.coins) || 0)), skins, hats,
     skin: skins.includes(base.skin) ? base.skin : 'red', hat: hats.includes(base.hat) ? base.hat : null,
-    name: nm, ts: Math.max(save.ts || 0, r.ts || 0) };
+    name: nm, usedCodes, ts: Math.max(save.ts || 0, r.ts || 0) };
   playTime = Math.max(playTime, Number(r.time) || 0);
   if (Array.isArray(r.done)) r.done.forEach((v, i) => { if (v === true && i < done.length) done[i] = true; });
   return true;
@@ -286,12 +289,13 @@ function encodeCode() {
   const dm = D.reduce((m, v, i) => v ? m | (1 << i) : m, 0);
   const skin = S.skin.startsWith('ch:') ? '_' + b36(+S.skin.slice(3)) : b36(SKINS.findIndex(k => k.id === S.skin));
   const ch = S.skins.filter(id => id.startsWith('ch:')).map(id => b36(+id.slice(3))).join(',');
-  return ['P', b36(S.coins), b36((S.ts || 0) / 1000), skin, b36(HATS.findIndex(h => h.id === S.hat) + 1), b36(dm), mask(SKINS, S.skins), mask(HATS, S.hats), ch, b36(playTime)].join('.');
+  const usedMask = REDEEMABLE_CODES.reduce((m, code, i) => S.usedCodes.includes(code) ? m | (1 << i) : m, 0);
+  return ['P', b36(S.coins), b36((S.ts || 0) / 1000), skin, b36(HATS.findIndex(h => h.id === S.hat) + 1), b36(dm), mask(SKINS, S.skins), mask(HATS, S.hats), ch, b36(playTime), b36(usedMask)].join('.');
 }
 function decodeCode(c) {
   c = c.trim();
   if (c.startsWith('PK1-')) return JSON.parse(decodeURIComponent(escape(atob(c.slice(4)))));
-  const [v, co, ts, sk, ht, dn, sm, hm, ch, tm] = c.split('.');
+  const [v, co, ts, sk, ht, dn, sm, hm, ch, tm, uc] = c.split('.');
   if (v !== 'P' || sm == null) throw 0;
   const big = t => [...(t || '0')].reduce((a, d) => a * 36n + BigInt(parseInt(d, 36)), 0n);
   const sM = big(sm), hM = big(hm), dM = parseInt(dn, 36) || 0;
@@ -302,6 +306,7 @@ function decodeCode(c) {
     hats: HATS.filter((h, i) => (hM >> BigInt(i)) & 1n).map(h => h.id),
     skin: sk[0] === '_' ? 'ch:' + parseInt(sk.slice(1), 36) : (SKINS[parseInt(sk, 36)] || SKINS[0]).id,
     hat: (HATS[parseInt(ht, 36) - 1] || {}).id || null,
+    usedCodes: REDEEMABLE_CODES.filter((code, i) => ((parseInt(uc, 36) || 0) >> i) & 1),
     done: LEVELS.map((L, i) => !!((dM >> i) & 1)),
     time: parseInt(tm, 36) || 0
   };
@@ -390,7 +395,15 @@ const CODES = {
     return 'Zdobyto skin Doppler: Rubin dzięki Lodowi Miki!';
   }
 };
-function redeem(c) { const f = CODES[c.trim().toLowerCase()]; return f ? f() : 'Nieznany kod.'; }
+function redeem(c) {
+  const code = c.trim().toLowerCase(), f = CODES[code];
+  if (!f) return 'Nieznany kod.';
+  if (REDEEMABLE_CODES.includes(code)) {
+    if (save.usedCodes.includes(code)) return 'Ten kod został już użyty.';
+    save.usedCodes.push(code);
+  }
+  return f();
+}
 document.getElementById('snamesave').addEventListener('click', saveName);
 snameEl.addEventListener('keydown', e => { if (e.key === 'Enter') saveName(); });
 document.getElementById('skodgo').addEventListener('click', () => { smsg.textContent = redeem(skodEl.value); skodEl.value = ''; });
