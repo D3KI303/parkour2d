@@ -378,6 +378,11 @@ const CODES = {
     if (testOn) { disableTest(); return 'Tryb testowy wyłączony. Wrócił Twój prawdziwy postęp.'; }
     enableTest(); return 'Tryb testowy włączony: masz wszystkie skórki, czapki, poziomy i 999999 monet. Wpisz kod ponownie, aby wyłączyć.';
   },
+  secret: () => {
+    save.coins += 1000;
+    persist();
+    return 'Dodano 1000 monet!';
+  },
   miki: () => {
     if (!save.skins.includes('ruby')) save.skins.push('ruby');
     save.skin = 'ruby';
