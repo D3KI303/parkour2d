@@ -372,7 +372,8 @@ function saveName() {
 function enableTest() {
   if (testOn) return;
   realSnap = { save: JSON.parse(JSON.stringify(save)), done: done.slice() };
-  save = { ...save, coins: 999999, skins: SKINS.map(k => k.id), hats: HATS.map(h => h.id) };
+  const caseHardened = Array.from({ length: 10000 }, (_, i) => 'ch:' + (i + 1));
+  save = { ...save, coins: 999999, skins: [...SKINS.map(k => k.id), ...caseHardened], hats: HATS.map(h => h.id) };
   done = done.map(() => true); testOn = true; localWrite();
 }
 function disableTest() {
@@ -382,7 +383,7 @@ function disableTest() {
 const CODES = {
   test: () => {
     if (testOn) { disableTest(); return 'Tryb testowy wyłączony. Wrócił Twój prawdziwy postęp.'; }
-    enableTest(); return 'Tryb testowy włączony: masz wszystkie skórki, czapki, poziomy i 999999 monet. Wpisz kod ponownie, aby wyłączyć.';
+    enableTest(); return 'Tryb testowy włączony: masz wszystkie skórki, wzory Case Hardened, Galaxy Saturn, czapki, poziomy i 999999 monet. Wpisz kod ponownie, aby wyłączyć.';
   },
   secret: () => {
     save.coins += 1000;
@@ -1209,7 +1210,7 @@ function title(txt, y, size) {
   ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 6;
   ctx.font = 'bold ' + size + 'px system-ui, sans-serif'; ctx.fillText(txt, viewW / 2, y); ctx.shadowBlur = 0;
 }
-let lobbyTab = 0, shopTab = 0;
+let lobbyTab = 0, shopTab = 0, chPage = 0;
 const inTab = (L, t) => t === 0 ? !!L.short : t === 2 ? !!L.xt : !L.short && !L.xt;
 function drawLobby() {
   const cw = 200, ch = 128, gap = 24, x0 = (viewW - (cw * 3 + gap * 2)) / 2;
@@ -1281,13 +1282,24 @@ function drawShop() {
   ctx.save(); ctx.translate(30, 178); ctx.scale(1.5, 1.5); drawPlayer(0, 0, 28, 42, 1, save.skin, save.hat); ctx.restore();
 
   const cols = Math.max(4, Math.floor((viewW - 40 + 5) / 45)), maxN = cols * 3;
-  ['Skórki', 'Premium', 'Case Hardened', 'Czapki'].forEach((lab, i) => btn(viewW / 2 - 255 + i * 130, 290, 120, 32, lab, () => { shopTab = i; }, shopTab === i ? '#2e6b8a' : '#3a3f5a', 14));
+  ['Skórki', 'Premium', 'Case Hardened', 'Czapki'].forEach((lab, i) => btn(viewW / 2 - 255 + i * 130, 290, 120, 32, lab, () => { shopTab = i; if (i === 2) chPage = 0; }, shopTab === i ? '#2e6b8a' : '#3a3f5a', 14));
   const eqSkin = id => { save.skin = id; }, skinTile = (it, x, y) => drawBlock(x + 9, y + 12, 20, 22, it, 4);
   if (shopTab === 0) grid('', 346, SKINS.filter(k => k.c === 's' || k.c === 'd'), save.skins, save.skin, skinTile, eqSkin, cols);
   else if (shopTab === 1) grid('', 346, SKINS.filter(k => k.c === 'p' || k.id === 'saturn'), save.skins, save.skin, skinTile, eqSkin, cols);
   else if (shopTab === 2) {
-    const chOwned = save.skins.filter(id => id.startsWith('ch:')).map(getSkin).slice(-maxN);
-    if (chOwned.length) grid('', 346, chOwned, save.skins, save.skin, skinTile, eqSkin, cols);
+    const chIds = save.skins.filter(id => id.startsWith('ch:'));
+    const pageCount = Math.max(1, Math.ceil(chIds.length / maxN));
+    chPage = Math.min(chPage, pageCount - 1);
+    const chOwned = chIds.slice(chPage * maxN, (chPage + 1) * maxN).map(getSkin);
+    if (chIds.length) {
+      grid('', 346, chOwned, save.skins, save.skin, skinTile, eqSkin, cols);
+      if (pageCount > 1) {
+        btn(20, 505, 112, 30, '← Poprzednie', () => { chPage = Math.max(0, chPage - 1); }, '#3a3f5a', 13);
+        btn(viewW - 132, 505, 112, 30, 'Następne →', () => { chPage = Math.min(pageCount - 1, chPage + 1); }, '#3a3f5a', 13);
+        ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '13px system-ui, sans-serif';
+        ctx.fillText('Strona ' + (chPage + 1) + ' / ' + pageCount + ' · ' + chIds.length + ' wzorów', viewW / 2, 525);
+      }
+    }
     else { ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '16px system-ui, sans-serif'; ctx.fillText('Nie masz jeszcze wzorów Case Hardened. Otwórz skrzynkę, aby je zdobyć.', viewW / 2, 380); }
   } else {
     grid('', 346, [{ id: null, n: 'Brak czapki' }, ...HATS], save.hats, save.hat, (it, x, y) => {
