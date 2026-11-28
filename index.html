@@ -262,7 +262,7 @@ function openSync(focusName) {
   syncEl.hidden = false; if (focusName === true) document.getElementById('sname').focus();
 }
 function closeSync() { syncEl.hidden = true; }
-const okSkin = id => typeof id === 'string' && (SKINS.some(k => k.id === id) || (/^ch:\d{1,5}$/.test(id) && Number(id.slice(3)) <= 10000));
+const okSkin = id => typeof id === 'string' && (SKINS.some(k => k.id === id) || (/^ch:\d{1,5}$/.test(id) && ((Number(id.slice(3)) >= 1 && Number(id.slice(3)) <= 999) || id === BLUE_PATTERN_ID)));
 function pack() {
   const S = realSave();
   return { v: 1, ts: S.ts || 0, coins: S.coins, skins: S.skins, hats: S.hats, skin: S.skin, hat: S.hat, name: S.name || '', usedCodes: S.usedCodes || [], time: Math.floor(playTime), done: realDone() };
@@ -372,7 +372,7 @@ function saveName() {
 function enableTest() {
   if (testOn) return;
   realSnap = { save: JSON.parse(JSON.stringify(save)), done: done.slice() };
-  const caseHardened = Array.from({ length: 10000 }, (_, i) => 'ch:' + (i + 1));
+  const caseHardened = [...Array.from({ length: 999 }, (_, i) => 'ch:' + (i + 1)), BLUE_PATTERN_ID];
   save = { ...save, coins: 999999, skins: [...SKINS.map(k => k.id), ...caseHardened], hats: HATS.map(h => h.id) };
   done = done.map(() => true); testOn = true; localWrite();
 }
@@ -694,6 +694,10 @@ const SKINS = [
   dp('gd4', 'Gamma Doppler: Faza 4', 'e', '#14b8d6', '#0a4a5e', ['#050f1a', '#0e6a8a', '#14b8d6', '#2ee6a0', '#8af0ff', '#0e6a8a']),
   { id: 'saturn', n: 'Galaxy Saturn', r: 'l', t: 'saturn', c: 'x', c1: '#21104f', c2: '#071a3d' }
 ];
+save.skins = [...new Set((Array.isArray(save.skins) ? save.skins : []).filter(okSkin))];
+if (!save.skins.includes('red')) save.skins.unshift('red');
+if (!save.skins.includes(save.skin)) save.skin = 'red';
+try { localStorage.setItem('pk_save', JSON.stringify(save)); } catch (e) {}
 function dp(id, n, r, base, side, cols, o) { return { id, n, r, t: 'dp', c: 'p', c1: base, c2: side, cols, ...(o || {}) }; }
 const HATS = [
   { id: 'top', n: 'Cylinder', r: 'c' }, { id: 'cap', n: 'Czapka z daszkiem', r: 'c' },
@@ -753,7 +757,7 @@ function openCrate(kind) {
   save.coins -= C.price;
   const pool = kind === 'h' ? HATS : SKINS.filter(i => i.c === kind);
   const pick = () => kind === 'c'
-    ? (Math.random() < .01 ? getSkin(BLUE_PATTERN_ID) : getSkin('ch:' + (1 + Math.floor(Math.random() * 9999))))
+    ? (Math.random() < .01 ? getSkin(BLUE_PATTERN_ID) : getSkin('ch:' + (1 + Math.floor(Math.random() * 999))))
     : roll(pool);
   const it = pick(), list = kind === 'h' ? save.hats : save.skins, dup = list.includes(it.id);
   const refund = dup ? Math.round(REFUND[it.r] * C.price / 40) : 0;
