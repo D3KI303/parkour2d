@@ -377,6 +377,12 @@ const CODES = {
   test: () => {
     if (testOn) { disableTest(); return 'Tryb testowy wyłączony. Wrócił Twój prawdziwy postęp.'; }
     enableTest(); return 'Tryb testowy włączony: masz wszystkie skórki, czapki, poziomy i 999999 monet. Wpisz kod ponownie, aby wyłączyć.';
+  },
+  miki: () => {
+    if (!save.skins.includes('ruby')) save.skins.push('ruby');
+    save.skin = 'ruby';
+    persist();
+    return 'Zdobyto skin Doppler: Rubin dzięki Lodowi Miki!';
   }
 };
 function redeem(c) { const f = CODES[c.trim().toLowerCase()]; return f ? f() : 'Nieznany kod.'; }
