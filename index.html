@@ -1167,7 +1167,14 @@ function drawBlock(x, y, w, h, sk, d) {
   ctx.globalAlpha = a0;
 }
 function hatPass(id, x, y, w, dk) {
-  const c = col => dk ? shade(col, -.5) : col, cx = x + w / 2;
+  const c = col => {
+    if (dk) return shade(col, -.48);
+    const g = ctx.createLinearGradient(x, y - w * .55, x + w, y + w * .08);
+    g.addColorStop(0, shade(col, .24)); g.addColorStop(.42, col); g.addColorStop(1, shade(col, -.22));
+    return g;
+  };
+  const cx = x + w / 2;
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   if (hatMore(id, x, y, w, c, cx)) return;
   if (id === 'top') { ctx.fillStyle = c('#1b1b1f'); ctx.fillRect(x + 2, y - 4, w - 4, 6); ctx.fillRect(x + 6, y - 26, w - 12, 24); ctx.fillStyle = c('#c62828'); ctx.fillRect(x + 6, y - 9, w - 12, 4); }
   else if (id === 'cap') { ctx.fillStyle = c('#1e88e5'); ctx.beginPath(); ctx.arc(cx, y, w / 2 - 1, Math.PI, 0); ctx.fill(); ctx.fillStyle = c('#0d47a1'); ctx.fillRect(cx - 1, y - 3, w / 2 + 8, 4); }
@@ -1178,20 +1185,24 @@ function hatPass(id, x, y, w, dk) {
   else if (id === 'halo') { ctx.strokeStyle = c('#ffe14d'); ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(cx, y - 12, w / 2 - 2, 5, 0, 0, 7); ctx.stroke(); ctx.lineWidth = 1; }
 }
 // czapka w 3D: ciemna "wytloczona" warstwa za frontem, jak boki klocka
+const HAT_RIM_IDS = new Set(['top', 'cap', 'hard', 'beanie', 'chef', 'cowboy', 'ninja', 'astronaut', 'neonvisor']);
 function drawHat(id, x, y, w) {
   ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,.42)';
-  ctx.shadowBlur = Math.max(2, w * .18);
-  ctx.shadowOffsetX = w * .08;
-  ctx.shadowOffsetY = w * .06;
+  ctx.shadowColor = 'rgba(0,0,0,.48)';
+  ctx.shadowBlur = Math.max(3, w * .2);
+  ctx.shadowOffsetX = w * .1;
+  ctx.shadowOffsetY = w * .08;
   for (let k = 6; k >= 1.5; k -= 1.5) { ctx.save(); ctx.translate(k, -k * .8); hatPass(id, x, y, w, true); ctx.restore(); }
   hatPass(id, x, y, w, false);
   ctx.restore();
-  ctx.strokeStyle = 'rgba(255,255,255,.22)';
-  ctx.lineWidth = Math.max(.8, w * .025);
-  ctx.beginPath();
-  ctx.roundRect(x - 1, y - w / 2 - 1, w + 2, w / 2 + 3);
-  ctx.stroke();
+  if (HAT_RIM_IDS.has(id)) {
+    ctx.save(); ctx.globalCompositeOperation = 'screen';
+    const rim = ctx.createLinearGradient(x, y - 4, x + w, y);
+    rim.addColorStop(0, 'rgba(255,255,255,.06)'); rim.addColorStop(.5, 'rgba(255,255,255,.48)'); rim.addColorStop(1, 'rgba(255,255,255,.08)');
+    ctx.strokeStyle = rim; ctx.lineWidth = Math.max(.8, w * .035);
+    ctx.beginPath(); ctx.moveTo(x + w * .14, y - 2); ctx.quadraticCurveTo(x + w / 2, y + 1, x + w * .86, y - 2); ctx.stroke();
+    ctx.restore();
+  }
   ctx.lineWidth = 1;
 }
 function drawPlayer(x, y, w, h, face, skinId, hatId) {
