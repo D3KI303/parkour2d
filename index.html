@@ -621,8 +621,16 @@ function portal(g, t) {
 
 // ---------- Przedmioty ----------
 const SPIN = { cw: 110, gap: 10, D: 5500, win: 36, n: 46 };
-const R = { c: ['Zwykły', '#9aa4b0', 60], r: ['Rzadki', '#42a5f5', 28], e: ['Epicki', '#ab47bc', 10], l: ['Legendarny', '#ffb300', 2] };
-const REFUND = { c: 10, r: 20, e: 30, l: 40 };
+const R = { c: ['Zwykły', '#9aa4b0', 60], r: ['Rzadki', '#42a5f5', 28], e: ['Epicki', '#ab47bc', 10], l: ['Legendarny', '#ffb300', 2], x: ['Kontrabanda', '#ff8c42', 0] };
+const RARITY_ORDER = { c: 0, r: 1, e: 2, l: 3, x: 4 };
+const REFUND = { c: 10, r: 20, e: 30, l: 40, x: 100 };
+function compareRarity(a, b) {
+  const rarityDiff = (RARITY_ORDER[a.r] == null ? 99 : RARITY_ORDER[a.r]) - (RARITY_ORDER[b.r] == null ? 99 : RARITY_ORDER[b.r]);
+  if (rarityDiff) return rarityDiff;
+  if (a.ratio != null || b.ratio != null) return (b.ratio || 0) - (a.ratio || 0);
+  return String(a.n).localeCompare(String(b.n));
+}
+const sortByRarity = items => items.slice().sort(compareRarity);
 let NOW = 0;
 const SRC = { s: 'skrzynka kolorów', p: 'skrzynka premium', c: 'Case Hardened', h: 'skrzynka czapek', d: 'domyślny', x: 'kod HTML' };
 const SKINS = [
@@ -718,13 +726,13 @@ function rng(seed) {
 }
 const skinCache = {};
 function getSkin(id) {
+  if (typeof id === 'string' && id.startsWith('ch:') && skinCache[id]) return skinCache[id];
   const f = SKINS.find(k => k.id === id);
   if (f) return f;
   if (typeof id === 'string' && id.startsWith('ch:')) {
-    if (skinCache[id]) return skinCache[id];
     const seed = parseInt(id.slice(3), 10) || 1, u = rng(seed * 7919)();
     if (id === BLUE_PATTERN_ID) {
-      return (skinCache[id] = { id, n: 'Case Hardened 100% Blue', sn: 'CH 100% Blue', r: 'l', t: 'n', c: 'c', c1: '#159dff', c2: '#071bff', ch: seed, seed, ratio: 1, blue100: true });
+      return (skinCache[id] = { id, n: 'Case Hardened 100% Blue', sn: 'CH 100% Blue', r: 'x', t: 'n', c: 'c', c1: '#159dff', c2: '#071bff', ch: seed, seed, ratio: 1, blue100: true });
     }
     const ratio = Math.min(.98, Math.pow(u, 1.6) * .95 + .03);
     const r = ratio >= .85 ? 'l' : ratio >= .65 ? 'e' : ratio >= .4 ? 'r' : 'c';
@@ -1050,7 +1058,7 @@ function sheen(x, y, w, h, sk, L) {
   ctx.beginPath(); ctx.moveTo(bx, y + h); ctx.lineTo(bx + bw, y + h); ctx.lineTo(bx + bw + h * .5, y); ctx.lineTo(bx + h * .5, y); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,' + Math.min(1, str * .9) + ')';
   ctx.beginPath(); ctx.arc(hx, hy, Math.max(1.2, w * .06), 0, 7); ctx.fill();
-  if ((sk.r === 'l' || sk.t === 'sh') && w >= 16) {
+  if ((sk.r === 'l' || sk.r === 'x' || sk.t === 'sh') && w >= 16) {
     const tw = .55 + .45 * Math.sin(NOW / 260 + hx), r = w * .2 * tw;
     ctx.fillStyle = 'rgba(255,255,255,' + (.5 + tw * .5) + ')'; ctx.beginPath();
     ctx.moveTo(hx, hy - r); ctx.lineTo(hx + r * .22, hy - r * .22); ctx.lineTo(hx + r, hy); ctx.lineTo(hx + r * .22, hy + r * .22);
@@ -1105,10 +1113,10 @@ function galaxyTexture(x, y, w, h, t) {
 }
 function drawBlock(x, y, w, h, sk, d) {
   const a0 = ctx.globalAlpha, L = lightVec(x, y, w, h);
-  if (sk.r === 'r' || sk.r === 'e' || sk.r === 'l') {
-    const strength = sk.blue100 ? .98 : sk.r === 'r' ? .32 : sk.r === 'e' ? .48 : .68;
-    const pulse = sk.r === 'l' ? .78 + Math.sin(NOW / 220 + x * .03) * .22 : 1;
-    const radius = Math.max(w, h) * (sk.blue100 ? 4.5 : sk.r === 'l' ? 1.45 : sk.r === 'e' ? 1.25 : 1.05);
+  if (RARITY_ORDER[sk.r] > 0) {
+    const strength = sk.blue100 ? .98 : sk.r === 'x' ? .9 : sk.r === 'r' ? .32 : sk.r === 'e' ? .48 : .68;
+    const pulse = sk.r === 'l' || sk.r === 'x' ? .78 + Math.sin(NOW / 220 + x * .03) * .22 : 1;
+    const radius = Math.max(w, h) * (sk.blue100 ? 4.5 : sk.r === 'x' ? 2 : sk.r === 'l' ? 1.45 : sk.r === 'e' ? 1.25 : 1.05);
     ctx.save();
     const glow = ctx.createRadialGradient(x + w / 2, y + h / 2, 0, x + w / 2, y + h / 2, radius);
     glow.addColorStop(0, colorAlpha(sk.c1, strength * pulse));
@@ -1210,7 +1218,7 @@ function title(txt, y, size) {
   ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 6;
   ctx.font = 'bold ' + size + 'px system-ui, sans-serif'; ctx.fillText(txt, viewW / 2, y); ctx.shadowBlur = 0;
 }
-let lobbyTab = 0, shopTab = 0, chPage = 0;
+let lobbyTab = 0, shopTab = 0, chPage = 0, chSortedSource = null, chSortedIds = [];
 const inTab = (L, t) => t === 0 ? !!L.short : t === 2 ? !!L.xt : !L.short && !L.xt;
 function drawLobby() {
   const cw = 200, ch = 128, gap = 24, x0 = (viewW - (cw * 3 + gap * 2)) / 2;
@@ -1284,13 +1292,21 @@ function drawShop() {
   const cols = Math.max(4, Math.floor((viewW - 40 + 5) / 45)), maxN = cols * 3;
   ['Skórki', 'Premium', 'Case Hardened', 'Czapki'].forEach((lab, i) => btn(viewW / 2 - 255 + i * 130, 290, 120, 32, lab, () => { shopTab = i; if (i === 2) chPage = 0; }, shopTab === i ? '#2e6b8a' : '#3a3f5a', 14));
   const eqSkin = id => { save.skin = id; }, skinTile = (it, x, y) => drawBlock(x + 9, y + 12, 20, 22, it, 4);
-  if (shopTab === 0) grid('', 346, SKINS.filter(k => k.c === 's' || k.c === 'd'), save.skins, save.skin, skinTile, eqSkin, cols);
-  else if (shopTab === 1) grid('', 346, SKINS.filter(k => k.c === 'p' || k.id === 'saturn'), save.skins, save.skin, skinTile, eqSkin, cols);
+  if (shopTab === 0) grid('', 346, sortByRarity(SKINS.filter(k => k.c === 's' || k.c === 'd')), save.skins, save.skin, skinTile, eqSkin, cols);
+  else if (shopTab === 1) grid('', 346, sortByRarity(SKINS.filter(k => k.c === 'p' || k.id === 'saturn')), save.skins, save.skin, skinTile, eqSkin, cols);
   else if (shopTab === 2) {
     const chIds = save.skins.filter(id => id.startsWith('ch:'));
-    const pageCount = Math.max(1, Math.ceil(chIds.length / maxN));
+    if (chSortedSource !== save.skins || chSortedIds.length !== chIds.length) {
+      chSortedSource = save.skins;
+      chSortedIds = chIds.sort((a, b) => {
+        const A = getSkin(a), B = getSkin(b);
+        const rarityDiff = (RARITY_ORDER[A.r] == null ? 99 : RARITY_ORDER[A.r]) - (RARITY_ORDER[B.r] == null ? 99 : RARITY_ORDER[B.r]);
+        return rarityDiff || (B.ratio || 0) - (A.ratio || 0) || A.seed - B.seed;
+      });
+    }
+    const pageCount = Math.max(1, Math.ceil(chSortedIds.length / maxN));
     chPage = Math.min(chPage, pageCount - 1);
-    const chOwned = chIds.slice(chPage * maxN, (chPage + 1) * maxN).map(getSkin);
+    const chOwned = chSortedIds.slice(chPage * maxN, (chPage + 1) * maxN).map(getSkin);
     if (chIds.length) {
       grid('', 346, chOwned, save.skins, save.skin, skinTile, eqSkin, cols);
       if (pageCount > 1) {
