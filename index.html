@@ -253,7 +253,8 @@ updateMu();
 const syncEl = document.getElementById('sync'), scode = document.getElementById('scode');
 const smsg = document.getElementById('smsg'), sstat = document.getElementById('sstat');
 let cloudDoc = null, cloudTimer = 0, cloudStatus = 'Konto Claude: łączenie…';
-const REDEEMABLE_CODES = ['secret', 'miki'];
+const BLUE_PATTERN_ID = 'ch:10000';
+const REDEEMABLE_CODES = ['secret', 'miki', 'yshud'];
 function setStatus() { sstat.textContent = cloudStatus; }
 function openSync(focusName) {
   for (const k in keys) keys[k] = false;
@@ -261,7 +262,7 @@ function openSync(focusName) {
   syncEl.hidden = false; if (focusName === true) document.getElementById('sname').focus();
 }
 function closeSync() { syncEl.hidden = true; }
-const okSkin = id => typeof id === 'string' && (SKINS.some(k => k.id === id) || /^ch:\d{1,4}$/.test(id));
+const okSkin = id => typeof id === 'string' && (SKINS.some(k => k.id === id) || (/^ch:\d{1,5}$/.test(id) && Number(id.slice(3)) <= 10000));
 function pack() {
   const S = realSave();
   return { v: 1, ts: S.ts || 0, coins: S.coins, skins: S.skins, hats: S.hats, skin: S.skin, hat: S.hat, name: S.name || '', usedCodes: S.usedCodes || [], time: Math.floor(playTime), done: realDone() };
@@ -387,6 +388,12 @@ const CODES = {
     save.coins += 1000;
     persist();
     return 'Dodano 1000 monet!';
+  },
+  yshud: () => {
+    if (!save.skins.includes(BLUE_PATTERN_ID)) save.skins.push(BLUE_PATTERN_ID);
+    save.skin = BLUE_PATTERN_ID;
+    persist();
+    return 'Zdobyto Case Hardened 100% Blue z ogromną poświatą!';
   },
   miki: () => {
     if (!save.skins.includes('ruby')) save.skins.push('ruby');
@@ -676,6 +683,9 @@ function getSkin(id) {
   if (typeof id === 'string' && id.startsWith('ch:')) {
     if (skinCache[id]) return skinCache[id];
     const seed = parseInt(id.slice(3), 10) || 1, u = rng(seed * 7919)();
+    if (id === BLUE_PATTERN_ID) {
+      return (skinCache[id] = { id, n: 'Case Hardened 100% Blue', sn: 'CH 100% Blue', r: 'l', t: 'n', c: 'c', c1: '#159dff', c2: '#071bff', ch: seed, seed, ratio: 1, blue100: true });
+    }
     const ratio = Math.min(.98, Math.pow(u, 1.6) * .95 + .03);
     const r = ratio >= .85 ? 'l' : ratio >= .65 ? 'e' : ratio >= .4 ? 'r' : 'c';
     return (skinCache[id] = { id, n: 'Case Hardened #' + seed, sn: 'CH #' + seed, r, t: 'n', c: 'c', c1: '#2a5bd7', c2: '#1d3f9e', ch: seed, seed, ratio });
@@ -694,7 +704,9 @@ function openCrate(kind) {
   if (reveal || save.coins < C.price) return;
   save.coins -= C.price;
   const pool = kind === 'h' ? HATS : SKINS.filter(i => i.c === kind);
-  const pick = () => kind === 'c' ? getSkin('ch:' + (1 + Math.floor(Math.random() * 9999))) : roll(pool);
+  const pick = () => kind === 'c'
+    ? (Math.random() < .01 ? getSkin(BLUE_PATTERN_ID) : getSkin('ch:' + (1 + Math.floor(Math.random() * 9999))))
+    : roll(pool);
   const it = pick(), list = kind === 'h' ? save.hats : save.skins, dup = list.includes(it.id);
   const refund = dup ? Math.round(REFUND[it.r] * C.price / 40) : 0;
   if (dup) save.coins += refund; else list.push(it.id);
@@ -972,9 +984,13 @@ function blobs(x, y, w, h, sk) {
   };
   ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
   if (sk.ch != null) {
-    const yel = ['#e8b923', '#f5d142', '#c99a14'];
-    for (let i = 0, n = Math.round((1 - sk.ratio) * 18) + 2; i < n; i++) blob(yel[Math.floor(rnd() * 3)], 1);
-    for (let i = 0; i < 4; i++) blob('#0f2f9e', .55);
+    if (sk.blue100) {
+      ['#0425d8', '#0758ff', '#159dff', '#46caff', '#0b36f5', '#77dcff', '#123bd1', '#1885ff'].forEach((col, i) => blob(col, i < 3 ? 1 : .9));
+    } else {
+      const yel = ['#e8b923', '#f5d142', '#c99a14'];
+      for (let i = 0, n = Math.round((1 - sk.ratio) * 18) + 2; i < n; i++) blob(yel[Math.floor(rnd() * 3)], 1);
+      for (let i = 0; i < 4; i++) blob('#0f2f9e', .55);
+    }
   } else for (let i = 0; i < 12; i++) blob(sk.cols[Math.floor(rnd() * sk.cols.length)], 1);
   ctx.restore();
 }
@@ -1010,9 +1026,9 @@ function colorAlpha(hex, alpha) {
 function drawBlock(x, y, w, h, sk, d) {
   const a0 = ctx.globalAlpha, L = lightVec(x, y, w, h);
   if (sk.r === 'r' || sk.r === 'e' || sk.r === 'l') {
-    const strength = sk.r === 'r' ? .32 : sk.r === 'e' ? .48 : .68;
+    const strength = sk.blue100 ? .98 : sk.r === 'r' ? .32 : sk.r === 'e' ? .48 : .68;
     const pulse = sk.r === 'l' ? .78 + Math.sin(NOW / 220 + x * .03) * .22 : 1;
-    const radius = Math.max(w, h) * (sk.r === 'l' ? 1.45 : sk.r === 'e' ? 1.25 : 1.05);
+    const radius = Math.max(w, h) * (sk.blue100 ? 4.5 : sk.r === 'l' ? 1.45 : sk.r === 'e' ? 1.25 : 1.05);
     ctx.save();
     const glow = ctx.createRadialGradient(x + w / 2, y + h / 2, 0, x + w / 2, y + h / 2, radius);
     glow.addColorStop(0, colorAlpha(sk.c1, strength * pulse));
