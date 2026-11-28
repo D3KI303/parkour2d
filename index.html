@@ -1200,7 +1200,7 @@ function drawHat(id, x, y, w) {
     const rim = ctx.createLinearGradient(x, y - 4, x + w, y);
     rim.addColorStop(0, 'rgba(255,255,255,.06)'); rim.addColorStop(.5, 'rgba(255,255,255,.48)'); rim.addColorStop(1, 'rgba(255,255,255,.08)');
     ctx.strokeStyle = rim; ctx.lineWidth = Math.max(.8, w * .035);
-    ctx.beginPath(); ctx.moveTo(x + w * .14, y - 2); ctx.quadraticCurveTo(x + w / 2, y + 1, x + w * .86, y - 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + w * .14, y - 2); ctx.lineTo(x + w * .86, y - 2); ctx.stroke();
     ctx.restore();
   }
   ctx.lineWidth = 1;
