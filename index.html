@@ -51,6 +51,7 @@
   #spotifyGame input { width: 100%; margin: 8px 0; }
   #sync .row, #spotify .row, #spotifyGame .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px; }
   #sync button, #spotify button, #spotifyGame button { position: static; width: auto; height: auto; padding: 9px 14px; font-size: 14px; background: transparent; color: inherit; border: 1px solid var(--cborder); border-radius: 10px; }
+  #spotifyGame button:disabled { opacity: .55; cursor: wait; }
   #spotifyPlayer { position: fixed; z-index: 5; top: calc(env(safe-area-inset-top, 0px) + 62px); left: 50%; transform: translateX(-50%); width: min(352px, calc(100vw - 24px)); }
   #spotifyPlayer[hidden] { display: none; }
   #spotifyPlayer iframe { display: block; width: 100%; height: 152px; border: 0; border-radius: 12px; }
@@ -78,9 +79,9 @@
     <p>Wklej ID utworu lub jego link. Logowanie do Spotify nie jest potrzebne — link posłuży jako kod trasy.</p>
     <input id="spotifyTrackInput" placeholder="ID utworu albo link Spotify" autocomplete="off">
     <p><b>Gdzie znaleźć kod:</b> w Spotify otwórz utwór, naciśnij ⋮ → Udostępnij → Kopiuj link do utworu. Wklej cały link albo skopiuj fragment po <code>/track/</code> (przed znakiem <code>?</code>).</p>
-    <p id="spotifyGameStatus"></p>
+    <p id="spotifyGameStatus" aria-live="polite"></p>
     <div class="row"><button id="spotifyGameStart">Graj</button><button id="spotifyGameClose">Zamknij</button></div>
-    <p>Postać przyspiesza na uderzeniu i zwalnia między nimi. Gra użyje tempa Spotify, jeśli jest dostępne; bez niego przyjmie 120 BPM. Odtwarzacz przygotowuje się po wklejeniu linku, żeby przycisk „Graj” mógł uruchomić muzykę bezpośrednio. Jeśli przeglądarka zablokuje autoodtwarzanie, kliknij ▶ w odtwarzaczu.</p>
+    <p>Poruszaj się A/D lub przyciskami na ekranie — postać przyspiesza na uderzeniu i zwalnia między nimi. Gra użyje tempa Spotify, jeśli jest dostępne; bez niego przyjmie 120 BPM. Poczekaj na komunikat „Odtwarzacz gotowy”, wtedy „Graj” uruchomi muzykę bezpośrednio. Jeśli przeglądarka mimo to zablokuje autoodtwarzanie, kliknij ▶ w odtwarzaczu.</p>
   </div>
 </div>
 <div id="spotifyPlayer" hidden>
@@ -293,7 +294,7 @@ function spotifyTempoScale(bpm) {
 }
 function spotifyMovementMultiplier(beat) {
   const pulse = (1 + Math.cos(beat.phase * Math.PI * 2)) / 2;
-  return spotifyTempoScale(beat.bpm) * (.88 + .24 * pulse);
+  return spotifyTempoScale(beat.bpm) * (.78 + .44 * pulse);
 }
 function startInfinity() {
   load(INFINITY_LV);
@@ -666,9 +667,15 @@ const spotifyGameStatusEl = document.getElementById('spotifyGameStatus');
 const spotifyPlayerEl = document.getElementById('spotifyPlayer');
 let spotifyPlayerMount = document.getElementById('spotifyPlayerMount');
 const spotifyPlayerStatusEl = document.getElementById('spotifyPlayerStatus');
+const spotifyGameStartButton = document.getElementById('spotifyGameStart');
 let spotifyIframeApiPromise = null, spotifyEmbedController = null, spotifyPlayerRequest = 0;
 let spotifyEmbedControllerTrackId = '', spotifyEmbedReady = false, spotifyPlayOnReady = false, spotifyPrepareTimer = 0;
 function setSpotifyGameStatus(message) { spotifyGameStatusEl.textContent = message; }
+function setSpotifyGamePlayerStatus(message, waiting) {
+  if (spotifyGameEl.hidden) return;
+  spotifyGameStatusEl.textContent = message;
+  spotifyGameStartButton.disabled = waiting;
+}
 function restoreSpotifyPlayerMount() {
   if (!spotifyPlayerMount.isConnected) {
     spotifyPlayerMount = document.createElement('div');
@@ -718,8 +725,9 @@ function startSpotifyPlayer(id, playFromGesture) {
   if (spotifyEmbedController && spotifyEmbedControllerTrackId === id) {
     if (playFromGesture) {
       if (spotifyEmbedReady) playSpotifyController(spotifyEmbedController, spotifyPlayerRequest);
-      else spotifyPlayOnReady = true;
-    }
+      else { spotifyPlayOnReady = true; setSpotifyGamePlayerStatus('Przygotowuję odtwarzacz Spotify…', true); }
+    } else if (spotifyEmbedReady) setSpotifyGamePlayerStatus('Odtwarzacz gotowy — kliknij „Graj”, aby uruchomić muzykę.', false);
+    else setSpotifyGamePlayerStatus('Przygotowuję odtwarzacz Spotify…', true);
     return;
   }
   const request = ++spotifyPlayerRequest;
@@ -731,6 +739,7 @@ function startSpotifyPlayer(id, playFromGesture) {
   spotifyEmbedPosition = 0; spotifyEmbedUpdatedAt = 0; spotifyEmbedPlaying = false;
   restoreSpotifyPlayerMount();
   spotifyPlayerStatusEl.textContent = 'Ładowanie utworu…';
+  setSpotifyGamePlayerStatus('Przygotowuję odtwarzacz Spotify…', true);
   loadSpotifyIframeApi().then(api => {
     if (request !== spotifyPlayerRequest) return;
     api.createController(spotifyPlayerMount, {
@@ -748,7 +757,10 @@ function startSpotifyPlayer(id, playFromGesture) {
         if (spotifyPlayOnReady) {
           spotifyPlayOnReady = false;
           playSpotifyController(controller, request);
-        } else spotifyPlayerStatusEl.textContent = 'Odtwarzacz gotowy — kliknij „Graj”, aby spróbować uruchomić muzykę.';
+        } else {
+          spotifyPlayerStatusEl.textContent = 'Odtwarzacz gotowy — kliknij „Graj”, aby spróbować uruchomić muzykę.';
+          setSpotifyGamePlayerStatus('Odtwarzacz gotowy — kliknij „Graj”, aby uruchomić muzykę.', false);
+        }
       });
       controller.addListener('playback_started', () => {
         if (request !== spotifyPlayerRequest) return;
@@ -770,6 +782,7 @@ function startSpotifyPlayer(id, playFromGesture) {
   }).catch(error => {
     if (request !== spotifyPlayerRequest) return;
     spotifyPlayerStatusEl.textContent = 'Nie udało się załadować odtwarzacza Spotify. Sprawdź połączenie internetowe.';
+    setSpotifyGamePlayerStatus('Nie udało się przygotować Spotify. Możesz rozpocząć grę bez muzyki albo spróbować ponownie.', false);
     console.error('Spotify Embed initialization failed:', error);
   });
 }
@@ -786,11 +799,13 @@ function extractSpotifyTrackId(value) {
 function openSpotifyGame() {
   spotifyTrackInput.value = preferences.spotifyTrackId || '';
   setSpotifyGameStatus('Ruch dopasowuje się do uderzeń. Bez dostępnego BPM używane jest 120 BPM; logowanie do trybu gry nie jest wymagane.');
+  spotifyGameStartButton.disabled = false;
   spotifyGameEl.hidden = false;
   const id = extractSpotifyTrackId(spotifyTrackInput.value);
   if (id) startSpotifyPlayer(id, false);
 }
 function startSpotifyGame() {
+  if (spotifyGameStartButton.disabled) return;
   const id = extractSpotifyTrackId(spotifyTrackInput.value);
   if (!id) { setSpotifyGameStatus('Wpisz poprawny kod utworu albo wklej link Spotify.'); return; }
   preferences.spotifyTrackId = id;
@@ -808,10 +823,14 @@ document.getElementById('spotifyGameClose').addEventListener('click', () => {
 });
 spotifyTrackInput.addEventListener('input', () => {
   clearTimeout(spotifyPrepareTimer);
-  spotifyPrepareTimer = setTimeout(() => {
-    const id = extractSpotifyTrackId(spotifyTrackInput.value);
-    if (id) startSpotifyPlayer(id, false);
-  }, 350);
+  const id = extractSpotifyTrackId(spotifyTrackInput.value);
+  if (!id) {
+    spotifyGameStartButton.disabled = false;
+    setSpotifyGameStatus('Wpisz poprawny kod utworu albo wklej link Spotify.');
+    return;
+  }
+  setSpotifyGamePlayerStatus('Przygotowuję odtwarzacz Spotify…', true);
+  spotifyPrepareTimer = setTimeout(() => startSpotifyPlayer(id, false), 350);
 });
 spotifyTrackInput.addEventListener('keydown', e => { if (e.key === 'Enter') startSpotifyGame(); });
 document.getElementById('spotifyConnect').addEventListener('click', connectSpotify);
