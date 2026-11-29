@@ -98,7 +98,7 @@ const gaps = [120,130,110,140,125,115,135,120];
 let done = LEVELS.map(() => false);
 let playTime = 0, testOn = false, realSnap = null;
 let lbCol = null, lbDoc = null, myUid = null, lbTimer = 0;
-let save = { coins: 0, skins: ['red'], hats: [], skin: 'red', hat: null, name: '', usedCodes: [], infinityBest: 0 };
+let save = { coins: 0, skins: ['red'], hats: [], skin: 'red', hat: null, name: '', usedCodes: [], infinityBest: 0, statTrak: {} };
 try {
   const d = JSON.parse(localStorage.getItem('pk_done'));
   if (Array.isArray(d)) d.forEach((v, i) => { if (i < done.length) done[i] = !!v; });
@@ -307,9 +307,18 @@ function openSync(focusName) {
 }
 function closeSync() { syncEl.hidden = true; }
 const okSkin = id => typeof id === 'string' && (SKINS.some(k => k.id === id) || (/^ch:\d{1,5}$/.test(id) && ((Number(id.slice(3)) >= 1 && Number(id.slice(3)) <= 999) || id === BLUE_PATTERN_ID)));
+function normalizeStatTrak(data) {
+  const clean = {};
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return clean;
+  Object.entries(data).forEach(([id, count]) => {
+    const n = Math.min(1000000000, Math.max(0, Math.floor(Number(count) || 0)));
+    if (okSkin(id) && n > 0) clean[id] = n;
+  });
+  return clean;
+}
 function pack() {
   const S = realSave();
-  return { v: 1, ts: S.ts || 0, coins: S.coins, skins: S.skins, hats: S.hats, skin: S.skin, hat: S.hat, name: S.name || '', usedCodes: S.usedCodes || [], infinityBest: S.infinityBest || 0, time: Math.floor(playTime), done: realDone() };
+  return { v: 1, ts: S.ts || 0, coins: S.coins, skins: S.skins, hats: S.hats, skin: S.skin, hat: S.hat, name: S.name || '', usedCodes: S.usedCodes || [], infinityBest: S.infinityBest || 0, statTrak: S.statTrak || {}, time: Math.floor(playTime), done: realDone() };
 }
 // nowszy zapis wygrywa (monety, wybrany wygląd); zdobyte przedmioty i ukończone poziomy sumują się
 function mergeData(r) {
@@ -317,11 +326,13 @@ function mergeData(r) {
   const rs = Array.isArray(r.skins) ? r.skins.filter(okSkin) : [], rh = Array.isArray(r.hats) ? r.hats.filter(h => HATS.some(x => x.id === h)) : [];
   const skins = [...new Set([...save.skins, ...rs])], hats = [...new Set([...save.hats, ...rh])];
   const usedCodes = [...new Set([...(save.usedCodes || []), ...(Array.isArray(r.usedCodes) ? r.usedCodes : [])].filter(code => REDEEMABLE_CODES.includes(code)))];
+  const statTrak = normalizeStatTrak(save.statTrak), remoteStatTrak = normalizeStatTrak(r.statTrak);
+  Object.entries(remoteStatTrak).forEach(([id, count]) => { statTrak[id] = Math.max(statTrak[id] || 0, count); });
   const newer = (r.ts || 0) > (save.ts || 0), base = newer ? r : save;
   const rn = r.name ? String(r.name).slice(0, 16) : '', nm = newer && rn ? rn : (save.name || rn);
   save = { coins: Math.max(0, Math.floor(Number(base.coins) || 0)), skins, hats,
     skin: skins.includes(base.skin) ? base.skin : 'red', hat: hats.includes(base.hat) ? base.hat : null,
-    name: nm, usedCodes, infinityBest: Math.max(0, Math.floor(Number(save.infinityBest) || 0), Math.floor(Number(r.infinityBest) || 0)),
+    name: nm, usedCodes, statTrak, infinityBest: Math.max(0, Math.floor(Number(save.infinityBest) || 0), Math.floor(Number(r.infinityBest) || 0)),
     ts: Math.max(save.ts || 0, r.ts || 0) };
   playTime = Math.max(playTime, Number(r.time) || 0);
   if (Array.isArray(r.done)) r.done.forEach((v, i) => { if (v === true && i < done.length) done[i] = true; });
@@ -336,23 +347,34 @@ function encodeCode() {
   const skin = S.skin.startsWith('ch:') ? '_' + b36(+S.skin.slice(3)) : b36(SKINS.findIndex(k => k.id === S.skin));
   const ch = S.skins.filter(id => id.startsWith('ch:')).map(id => b36(+id.slice(3))).join(',');
   const usedMask = REDEEMABLE_CODES.reduce((m, code, i) => S.usedCodes.includes(code) ? m | (1 << i) : m, 0);
-  return ['P', b36(S.coins), b36((S.ts || 0) / 1000), skin, b36(HATS.findIndex(h => h.id === S.hat) + 1), b36(dm), mask(SKINS, S.skins), mask(HATS, S.hats), ch, b36(playTime), b36(usedMask), b36(S.infinityBest || 0)].join('.');
+  const statTrak = Object.entries(normalizeStatTrak(S.statTrak)).map(([id, count]) => {
+    const index = SKINS.findIndex(k => k.id === id);
+    return (index >= 0 ? 's' + b36(index) : 'c' + b36(Number(id.slice(3)))) + '-' + b36(count);
+  }).join(',');
+  return ['P', b36(S.coins), b36((S.ts || 0) / 1000), skin, b36(HATS.findIndex(h => h.id === S.hat) + 1), b36(dm), mask(SKINS, S.skins), mask(HATS, S.hats), ch, b36(playTime), b36(usedMask), b36(S.infinityBest || 0), statTrak].join('.');
 }
 function decodeCode(c) {
   c = c.trim();
   if (c.startsWith('PK1-')) return JSON.parse(decodeURIComponent(escape(atob(c.slice(4)))));
-  const [v, co, ts, sk, ht, dn, sm, hm, ch, tm, uc, ib] = c.split('.');
+  const [v, co, ts, sk, ht, dn, sm, hm, ch, tm, uc, ib, st] = c.split('.');
   if (v !== 'P' || sm == null) throw 0;
   const big = t => [...(t || '0')].reduce((a, d) => a * 36n + BigInt(parseInt(d, 36)), 0n);
   const sM = big(sm), hM = big(hm), dM = parseInt(dn, 36) || 0;
   const seeds = (ch || '').split(',').filter(Boolean).map(t => 'ch:' + parseInt(t, 36));
+  const statTrak = {};
+  (st || '').split(',').forEach(part => {
+    const match = /^([sc])([0-9a-z]+)-([0-9a-z]+)$/i.exec(part);
+    if (!match) return;
+    const id = match[1].toLowerCase() === 's' ? (SKINS[parseInt(match[2], 36)] || {}).id : 'ch:' + parseInt(match[2], 36);
+    if (id) statTrak[id] = parseInt(match[3], 36) || 0;
+  });
   return {
     ts: (parseInt(ts, 36) || 0) * 1000, coins: parseInt(co, 36) || 0,
     skins: [...SKINS.filter((k, i) => (sM >> BigInt(i)) & 1n).map(k => k.id), ...seeds],
     hats: HATS.filter((h, i) => (hM >> BigInt(i)) & 1n).map(h => h.id),
     skin: sk[0] === '_' ? 'ch:' + parseInt(sk.slice(1), 36) : (SKINS[parseInt(sk, 36)] || SKINS[0]).id,
     hat: (HATS[parseInt(ht, 36) - 1] || {}).id || null,
-    infinityBest: parseInt(ib, 36) || 0,
+    infinityBest: parseInt(ib, 36) || 0, statTrak,
     usedCodes: REDEEMABLE_CODES.filter((code, i) => ((parseInt(uc, 36) || 0) >> i) & 1),
     done: LEVELS.map((L, i) => !!((dM >> i) & 1)),
     time: parseInt(tm, 36) || 0
@@ -666,6 +688,8 @@ function update(dt) {
       if ((winTimer -= dt) <= 0) load(-1);
     } else if (hit(p, goal)) {
       const L = LEVELS[lv];
+      save.statTrak = normalizeStatTrak(save.statTrak);
+      save.statTrak[save.skin] = Math.min(1000000000, (save.statTrak[save.skin] || 0) + 1);
       earned = L.reward;
       save.coins += earned; done[lv] = true; persist(); winTimer = 150;
     }
@@ -830,6 +854,7 @@ const SKINS = [
 save.skins = [...new Set((Array.isArray(save.skins) ? save.skins : []).filter(okSkin))];
 if (!save.skins.includes('red')) save.skins.unshift('red');
 if (!save.skins.includes(save.skin)) save.skin = 'red';
+save.statTrak = normalizeStatTrak(save.statTrak);
 try { localStorage.setItem('pk_save', JSON.stringify(save)); } catch (e) {}
 function dp(id, n, r, base, side, cols, o) { return { id, n, r, t: 'dp', c: 'p', c1: base, c2: side, cols, ...(o || {}) }; }
 const HATS = [
@@ -1212,26 +1237,46 @@ function colorAlpha(hex, alpha) {
 function specialSkinMark(x, y, w, h, sk) {
   ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
   if (sk.t === 'printstream') {
+    const flow = Math.sin(NOW / 620) * h * .045;
     ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.2, Math.min(w, h) * .09);
     for (let i = 0; i < 3; i++) {
       ctx.strokeStyle = [sk.c2, '#11bcd2', '#f05b9e'][i];
       ctx.beginPath();
-      ctx.moveTo(x - w * .12, y + h * (.22 + i * .29));
-      ctx.bezierCurveTo(x + w * .28, y + h * (.02 + i * .27), x + w * .55, y + h * (.52 - i * .12), x + w * 1.12, y + h * (.12 + i * .34));
+      ctx.moveTo(x - w * .12, y + h * (.22 + i * .29) + flow);
+      ctx.bezierCurveTo(x + w * .28, y + h * (.02 + i * .27) - flow, x + w * .55, y + h * (.52 - i * .12) + flow, x + w * 1.12, y + h * (.12 + i * .34) - flow);
       ctx.stroke();
     }
     ctx.strokeStyle = 'rgba(255,255,255,.82)'; ctx.lineWidth = Math.max(1, w * .025);
-    ctx.beginPath(); ctx.moveTo(x + w * .12, y + h * .12); ctx.bezierCurveTo(x + w * .45, y + h * .03, x + w * .7, y + h * .42, x + w * .92, y + h * .28); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + w * .12, y + h * .12 + flow); ctx.bezierCurveTo(x + w * .45, y + h * .03, x + w * .7, y + h * .42 - flow, x + w * .92, y + h * .28); ctx.stroke();
+    const sweep = (NOW / 1500 % 1.35 - .18) * w, shine = ctx.createLinearGradient(x + sweep - w * .2, y, x + sweep + w * .2, y + h);
+    shine.addColorStop(0, 'rgba(255,255,255,0)'); shine.addColorStop(.5, 'rgba(255,255,255,.62)'); shine.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = shine; ctx.fillRect(x + sweep - w * .2, y, w * .4, h);
+    if (w >= 16) {
+      const sx = x + w * (.12 + (NOW / 1700 % .76)), sy = y + h * (.28 + Math.sin(NOW / 230) * .12);
+      ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.beginPath(); ctx.arc(sx, sy, Math.max(1, w * .035), 0, Math.PI * 2); ctx.fill();
+    }
   } else if (sk.t === 'howl') {
+    const pulse = .65 + Math.sin(NOW / 210) * .2;
+    const ember = ctx.createRadialGradient(x + w * .56, y + h * .52, 0, x + w * .56, y + h * .52, Math.max(w, h) * .8);
+    ember.addColorStop(0, 'rgba(255,100,20,' + pulse * .32 + ')'); ember.addColorStop(1, 'rgba(255,35,10,0)');
+    ctx.fillStyle = ember; ctx.fillRect(x, y, w, h);
     ctx.fillStyle = '#211019'; ctx.beginPath();
     ctx.moveTo(x, y + h * .78); ctx.lineTo(x + w * .15, y + h * .48); ctx.lineTo(x + w * .2, y + h * .68);
-    ctx.lineTo(x + w * .38, y + h * .24); ctx.lineTo(x + w * .45, y + h * .55);
-    ctx.lineTo(x + w * .66, y + h * .12); ctx.lineTo(x + w * .67, y + h * .52);
+    ctx.lineTo(x + w * .38, y + h * (.24 - pulse * .035)); ctx.lineTo(x + w * .45, y + h * .55);
+    ctx.lineTo(x + w * .66, y + h * (.12 - pulse * .045)); ctx.lineTo(x + w * .67, y + h * .52);
     ctx.lineTo(x + w * .94, y + h * .32); ctx.lineTo(x + w * .82, y + h * .72);
     ctx.lineTo(x + w, y + h * .9); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#ffb52e'; ctx.lineWidth = Math.max(1, w * .035);
+    ctx.strokeStyle = '#ffb52e'; ctx.globalAlpha = pulse; ctx.lineWidth = Math.max(1, w * .035);
     ctx.beginPath(); ctx.moveTo(x + w * .12, y + h * .8); ctx.lineTo(x + w * .4, y + h * .61); ctx.lineTo(x + w * .58, y + h * .76); ctx.lineTo(x + w * .84, y + h * .58); ctx.stroke();
-    ctx.fillStyle = '#fff0bd'; ctx.fillRect(x + w * .68, y + h * .42, Math.max(1, w * .08), Math.max(1, h * .05));
+    ctx.globalAlpha = .65 + pulse * .35; ctx.fillStyle = '#fff0bd';
+    ctx.shadowColor = '#ff6a00'; ctx.shadowBlur = Math.max(3, w * .2);
+    ctx.fillRect(x + w * .68, y + h * .42, Math.max(1, w * .08), Math.max(1, h * .05));
+    ctx.shadowBlur = 0; ctx.globalAlpha = .8;
+    for (let i = 0; i < 3; i++) {
+      const phase = (NOW / (850 + i * 170) + i * .37) % 1;
+      ctx.fillStyle = i % 2 ? '#ffb52e' : '#ff512f'; ctx.beginPath();
+      ctx.arc(x + w * (.2 + phase * .72), y + h * (.82 - phase * .62), Math.max(.8, w * .025), 0, Math.PI * 2); ctx.fill();
+    }
   }
   ctx.restore();
 }
@@ -1326,6 +1371,8 @@ function drawBlock(x, y, w, h, sk, d) {
   ctx.moveTo(x + w, y); ctx.lineTo(x + w + d, y - d * .8); ctx.lineTo(x + w + d, y + h - d * .8); ctx.lineTo(x + w, y + h); ctx.fill();
   if (sk.t === 'rgb') {
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.shadowBlur = Math.max(5, w * .18);
+    const pulse = .78 + Math.sin(NOW / 240) * .22;
+    ctx.globalAlpha = pulse;
     const edges = [
       [x, y, x + w, y], [x, y, x + d, y - d * .8],
       [x + d, y - d * .8, x + w + d, y - d * .8],
@@ -1336,9 +1383,16 @@ function drawBlock(x, y, w, h, sk, d) {
     ];
     edges.forEach(([x1, y1, x2, y2], i) => {
       ctx.strokeStyle = 'hsl(' + ((NOW / 8 + i * 48) % 360) + ',100%,62%)';
-      ctx.shadowColor = ctx.strokeStyle; ctx.lineWidth = Math.max(1.5, Math.min(w, h) * .055);
+      ctx.shadowColor = ctx.strokeStyle; ctx.lineWidth = Math.max(1.5, Math.min(w, h) * (.05 + pulse * .012));
       ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
     });
+    const scanY = y + 2 + (NOW / 900 % 1) * Math.max(1, h - 4);
+    const scan = ctx.createLinearGradient(x, scanY, x + w, scanY);
+    scan.addColorStop(0, 'hsla(' + ((NOW / 8) % 360) + ',100%,65%,0)');
+    scan.addColorStop(.5, 'hsla(' + ((NOW / 8 + 120) % 360) + ',100%,72%,.9)');
+    scan.addColorStop(1, 'hsla(' + ((NOW / 8 + 240) % 360) + ',100%,65%,0)');
+    ctx.globalAlpha = .2 + pulse * .14; ctx.fillStyle = scan;
+    ctx.fillRect(x + 2, scanY, Math.max(1, w - 4), Math.max(1, h * .045));
     ctx.restore();
   }
   if (sk.t === 'saturn') saturnRing(x, y, w, h, NOW, true);
@@ -1418,6 +1472,12 @@ function drawLobby() {
   title('LOBBY', 60, 44);
   coinHud(20, 40);
   ['Krótkie', 'Długie', 'Ekstremalne'].forEach((lab, i) => btn(viewW / 2 - 255 + i * 175, 76, 165, 38, lab, () => { lobbyTab = i; }, lobbyTab === i ? '#2e6b8a' : '#3a3f5a', 16));
+  const trackedSkin = getSkin(save.skin), trackedCount = save.statTrak[save.skin] || 0;
+  const trackW = Math.min(360, viewW - 32), trackX = (viewW - trackW) / 2;
+  box(trackX, 119, trackW, 25, '#20263a', '#39435e', '#151a29', 5);
+  drawBlock(trackX + 9, 123, 18, 17, trackedSkin, 2);
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.font = 'bold 12px system-ui, sans-serif';
+  ctx.fillText('StatTrak ' + trackedSkin.n + ': ' + trackedCount + ' ukończonych map', trackX + 34, 137, trackW - 42);
   LEVELS.map((L, i) => i).filter(i => inTab(LEVELS[i], lobbyTab)).slice(0, 6).forEach((i, n) => {
     const L = LEVELS[i], x = x0 + (n % 3) * (cw + gap), y = 150 + Math.floor(n / 3) * 150, idx = cards.length, hv = hover === idx;
     cards.push({ x, y, w: cw, h: ch, fn: () => load(i) });
