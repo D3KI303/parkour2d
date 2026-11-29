@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Parkour 2D</title>
+<title>VibraLeap</title>
 <style>
   :root { color-scheme: light; --btn: rgba(255,255,255,.55); --btn-text: #1b1f23; --btn-border: rgba(0,0,0,.35); }
   @media (prefers-color-scheme: dark) {
@@ -78,10 +78,13 @@
     <h2>Tryb Spotify</h2>
     <p>Wklej ID utworu lub jego link. Logowanie do Spotify nie jest potrzebne — link posłuży jako kod trasy.</p>
     <input id="spotifyTrackInput" placeholder="ID utworu albo link Spotify" autocomplete="off">
+    <label for="spotifyTempoInput">Ręczne tempo (40–240 BPM, opcjonalnie)</label>
+    <input id="spotifyTempoInput" type="number" min="40" max="240" step="1" placeholder="Automatycznie (domyślnie 120)">
+    <p>Wpisane tempo nadpisze tempo Spotify i steruje rytmem generowania trasy oraz ruchem postaci.</p>
     <p><b>Gdzie znaleźć kod:</b> w Spotify otwórz utwór, naciśnij ⋮ → Udostępnij → Kopiuj link do utworu. Wklej cały link albo skopiuj fragment po <code>/track/</code> (przed znakiem <code>?</code>).</p>
     <p id="spotifyGameStatus" aria-live="polite"></p>
     <div class="row"><button id="spotifyGameStart">Graj</button><button id="spotifyGameClose">Zamknij</button></div>
-    <p>Poruszaj się A/D lub przyciskami na ekranie — postać przyspiesza na uderzeniu i zwalnia między nimi. Gra użyje tempa Spotify, jeśli jest dostępne; bez niego przyjmie 120 BPM. Poczekaj na komunikat „Odtwarzacz gotowy”, wtedy „Graj” uruchomi muzykę bezpośrednio. Jeśli przeglądarka mimo to zablokuje autoodtwarzanie, kliknij ▶ w odtwarzaczu.</p>
+    <p>Poruszaj się A/D lub przyciskami na ekranie — postać przyspiesza na uderzeniu i zwalnia między nimi. Bez ręcznego tempa gra użyje tempa Spotify, jeśli jest dostępne; w przeciwnym razie przyjmie 120 BPM. Poczekaj na komunikat „Odtwarzacz gotowy”, wtedy „Graj” uruchomi muzykę bezpośrednio. Jeśli przeglądarka mimo to zablokuje autoodtwarzanie, kliknij ▶ w odtwarzaczu.</p>
   </div>
 </div>
 <div id="spotifyPlayer" hidden>
@@ -203,7 +206,7 @@ let START = { x: 80, y: FLOOR - 42 }, cp = { ...START }, lv = -1;
 const INFINITY_LV = LEVELS.length;
 const SPOTIFY_LV = LEVELS.length + 1;
 let infinity = { random: Math.random, elapsed: 0, lives: 3, lavaX: -260, gameOver: false, bestSaved: false, nextX: 0, lastY: 440, themeAt: 0, platformCount: 1 };
-let spotifyGameTrackId = '', spotifyGameStartedAt = 0, spotifyModeMusic = () => {}, spotifyModeActive = false;
+let spotifyGameTrackId = '', spotifyGameStartedAt = 0, spotifyGameManualBpm = 0, spotifyModeMusic = () => {}, spotifyModeActive = false;
 let spotifyEmbedPosition = 0, spotifyEmbedUpdatedAt = 0, spotifyEmbedPlaying = false;
 const SPOTIFY_GAME_BPM = 120;
 let spotifyRun = { trackId: '', beatOffset: 0, nextBeat: 0, nextX: 530, lastY: 440, platformCount: 1 };
@@ -286,8 +289,16 @@ function spotifyGameBeatState() {
     bpm, beatIndex: Math.floor(position / period), phase: (position % period) / period };
 }
 function spotifyGameBpm() {
+  if (spotifyGameManualBpm >= 40 && spotifyGameManualBpm <= 240) return spotifyGameManualBpm;
   return spotifyTrackId === spotifyGameTrackId && Number.isFinite(spotifyBpm) && spotifyBpm >= 40 && spotifyBpm <= 240
     ? spotifyBpm : SPOTIFY_GAME_BPM;
+}
+function adjustSpotifyGameTempo(delta) {
+  const bpm = Math.max(40, Math.min(240, Math.round(spotifyGameBpm()) + delta));
+  if (bpm === spotifyGameBpm()) return;
+  spotifyGameManualBpm = bpm;
+  preferences.spotifyManualBpm = bpm;
+  savePreferences();
 }
 function spotifyTempoScale(bpm) {
   return Math.min(1.2, Math.max(.85, bpm / SPOTIFY_GAME_BPM));
@@ -360,6 +371,11 @@ addEventListener('keydown', e => {
   if (e.target && ['TEXTAREA', 'INPUT'].includes(e.target.tagName)) return;
   const k = e.key.toLowerCase();
   if (!syncEl.hidden) { if (k === 'escape') closeSync(); return; }
+  if (lv === SPOTIFY_LV && (k === 'arrowleft' || k === 'arrowright')) {
+    e.preventDefault();
+    if (!e.repeat) adjustSpotifyGameTempo(k === 'arrowleft' ? -5 : 5);
+    return;
+  }
   keys[k] = true;
   if (k === 'm') { Music.toggle(); updateMu(); }
   if (k === 'f') toggleFs();
@@ -663,6 +679,7 @@ const SpotifyLink = {
 };
 const spotifyGameEl = document.getElementById('spotifyGame');
 const spotifyTrackInput = document.getElementById('spotifyTrackInput');
+const spotifyTempoInput = document.getElementById('spotifyTempoInput');
 const spotifyGameStatusEl = document.getElementById('spotifyGameStatus');
 const spotifyPlayerEl = document.getElementById('spotifyPlayer');
 let spotifyPlayerMount = document.getElementById('spotifyPlayerMount');
@@ -798,7 +815,8 @@ function extractSpotifyTrackId(value) {
 }
 function openSpotifyGame() {
   spotifyTrackInput.value = preferences.spotifyTrackId || '';
-  setSpotifyGameStatus('Ruch dopasowuje się do uderzeń. Bez dostępnego BPM używane jest 120 BPM; logowanie do trybu gry nie jest wymagane.');
+  spotifyTempoInput.value = preferences.spotifyManualBpm || '';
+  setSpotifyGameStatus('Wpisz 40–240 BPM, aby ustawić tempo ręcznie. Bez niego gra użyje tempa Spotify, jeśli jest dostępne, albo domyślnego 120 BPM.');
   spotifyGameStartButton.disabled = false;
   spotifyGameEl.hidden = false;
   const id = extractSpotifyTrackId(spotifyTrackInput.value);
@@ -808,9 +826,17 @@ function startSpotifyGame() {
   if (spotifyGameStartButton.disabled) return;
   const id = extractSpotifyTrackId(spotifyTrackInput.value);
   if (!id) { setSpotifyGameStatus('Wpisz poprawny kod utworu albo wklej link Spotify.'); return; }
+  const tempoText = spotifyTempoInput.value.trim();
+  const manualBpm = tempoText ? Number(tempoText) : 0;
+  if (tempoText && (!Number.isInteger(manualBpm) || manualBpm < 40 || manualBpm > 240)) {
+    setSpotifyGameStatus('Ręczne tempo musi być liczbą całkowitą od 40 do 240 BPM.');
+    return;
+  }
   preferences.spotifyTrackId = id;
+  preferences.spotifyManualBpm = manualBpm;
   savePreferences();
   spotifyGameTrackId = id;
+  spotifyGameManualBpm = manualBpm;
   spotifyGameStartedAt = performance.now();
   spotifyGameEl.hidden = true;
   load(SPOTIFY_LV);
@@ -1067,7 +1093,7 @@ function update(dt) {
   if (lv === INFINITY_LV) {
     if (infinity.gameOver) return;
     infinity.elapsed += dt / 60;
-    infinity.lavaX += (1.1 + Math.min(.65, infinity.elapsed * .006)) * dt;
+    infinity.lavaX += (1.5 + Math.min(.95, infinity.elapsed * .008)) * dt;
     if (Math.floor(infinity.elapsed / 35) !== infinity.themeAt) {
       infinity.themeAt = Math.floor(infinity.elapsed / 35);
       th = THEMES[Math.floor(infinity.random() * THEMES.length)];
@@ -2192,14 +2218,43 @@ function draw(t) {
     ctx.fillStyle = gl; ctx.fillRect(cam, LAVA - 70, viewW, 70);
     ctx.fillStyle = 'rgba(255,220,120,.6)';
     for (let x = Math.floor(cam / 40) * 40; x < cam + viewW + 40; x += 40) ctx.fillRect(x, LAVA + 4 + Math.sin(t / 400 + x) * 3, 24, 3);
+    if (lv === INFINITY_LV) {
+      ctx.beginPath();
+      const firstSurfaceX = Math.floor(cam / 14) * 14;
+      for (let x = firstSurfaceX; x <= cam + viewW + 14; x += 14) {
+        const y = LAVA - 4 + Math.sin(t / 170 + x * .035) * 3;
+        if (x === firstSurfaceX) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = 'rgba(255,245,157,.95)'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,190,50,.82)';
+      for (let x = Math.floor(cam / 72) * 72; x < cam + viewW + 72; x += 72) {
+        const rise = (t / 18 + x * 1.7) % 54;
+        ctx.fillRect(x + Math.sin(t / 240 + x) * 8, LAVA - rise, 3, 5);
+      }
+    }
   }
   if (lv === INFINITY_LV) {
     const wx = infinity.lavaX;
     const wall = ctx.createLinearGradient(wx, 0, wx + 72, 0);
-    wall.addColorStop(0, '#ffb300'); wall.addColorStop(.24, '#ff5722'); wall.addColorStop(1, 'rgba(198,40,40,0)');
+    wall.addColorStop(0, '#fff176'); wall.addColorStop(.12, '#ff9800'); wall.addColorStop(.42, '#f44336'); wall.addColorStop(1, 'rgba(198,40,40,0)');
     ctx.fillStyle = wall; ctx.fillRect(wx, 0, 72, WORLD_H);
-    ctx.fillStyle = 'rgba(255,244,180,.85)';
-    for (let y = -20; y < WORLD_H; y += 34) ctx.fillRect(wx + 8 + Math.sin(t / 170 + y) * 8, y + (t / 8 % 34), 5, 14);
+    ctx.save();
+    ctx.shadowColor = '#ff6d00'; ctx.shadowBlur = 16;
+    ctx.fillStyle = 'rgba(255,245,157,.9)'; ctx.fillRect(wx + 2, 0, 3, WORLD_H);
+    ctx.shadowBlur = 0;
+    for (let y = -24; y < WORLD_H + 24; y += 38) {
+      const flicker = Math.sin(t / 110 + y * .08);
+      const tipX = wx + 8 + flicker * 5, tipY = y - 10 + Math.cos(t / 145 + y) * 5;
+      ctx.fillStyle = 'rgba(255,220,90,.52)';
+      ctx.beginPath();
+      ctx.moveTo(wx + 12, y + 18);
+      ctx.bezierCurveTo(wx + 30, y + 5, wx + 27, tipY + 10, tipX, tipY);
+      ctx.bezierCurveTo(wx + 31, y + 23, wx + 25, y + 30, wx + 12, y + 38);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,248,190,.9)';
+      ctx.fillRect(wx + 15 + Math.sin(t / 90 + y) * 16, y + (t / 7 % 38), 3, 7);
+    }
+    ctx.restore();
   }
   box(-300, FLOOR, groundEnd + 300, WORLD_H - FLOOR, '#6b4a2b', '#3fa34d', '#4d3520', 14);
   const groundX = Math.max(-300, cam), groundRight = Math.min(groundEnd, cam + viewW);
@@ -2274,7 +2329,9 @@ function draw(t) {
     ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(hudX, 36, dashW, 8);
     ctx.fillStyle = dashCd > 0 ? '#ffb74d' : '#4dd0e1'; ctx.fillRect(hudX, 36, dashW * (1 - Math.max(0, dashCd) / DASH_CD), 8);
     ctx.fillStyle = '#fff'; ctx.font = '12px system-ui, sans-serif';
-    ctx.fillText(phoneMode() ? 'DASH · LOBBY' : 'E – dash · Esc – lobby', phoneMode() ? hudX + 76 : 112, 44, viewW - hudX - 84);
+    const controlHint = lv === SPOTIFY_LV ? '←/→ tempo ±5 BPM · E – dash · Esc – lobby' :
+      (phoneMode() ? 'DASH · LOBBY' : 'E – dash · Esc – lobby');
+    ctx.fillText(controlHint, phoneMode() ? hudX + 76 : 112, 44, viewW - hudX - 84);
   }
   if (lv >= 0 && lv !== INFINITY_LV && lv !== SPOTIFY_LV) {
     const bw = Math.min(300, viewW * .4), bx = (viewW - bw) / 2;
