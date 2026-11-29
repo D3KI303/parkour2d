@@ -98,7 +98,7 @@ const gaps = [120,130,110,140,125,115,135,120];
 let done = LEVELS.map(() => false);
 let playTime = 0, testOn = false, realSnap = null;
 let lbCol = null, lbDoc = null, myUid = null, lbTimer = 0;
-let save = { coins: 0, skins: ['red'], hats: [], knives: [], skin: 'red', hat: null, knife: null, name: '', usedCodes: [] };
+let save = { coins: 0, skins: ['red'], hats: [], skin: 'red', hat: null, name: '', usedCodes: [] };
 try {
   const d = JSON.parse(localStorage.getItem('pk_done'));
   if (Array.isArray(d)) d.forEach((v, i) => { if (i < done.length) done[i] = !!v; });
@@ -107,6 +107,8 @@ try {
   if (sv && typeof sv === 'object') save = { ...save, ...sv };
 } catch (e) {}
 if (!Array.isArray(save.usedCodes)) save.usedCodes = [];
+delete save.knives;
+delete save.knife;
 const realSave = () => testOn ? realSnap.save : save, realDone = () => testOn ? realSnap.done : done;
 function localWrite() {
   try {
@@ -265,27 +267,25 @@ function closeSync() { syncEl.hidden = true; }
 const okSkin = id => typeof id === 'string' && (SKINS.some(k => k.id === id) || (/^ch:\d{1,5}$/.test(id) && ((Number(id.slice(3)) >= 1 && Number(id.slice(3)) <= 999) || id === BLUE_PATTERN_ID)));
 function pack() {
   const S = realSave();
-  return { v: 1, ts: S.ts || 0, coins: S.coins, skins: S.skins, hats: S.hats, knives: S.knives, skin: S.skin, hat: S.hat, knife: S.knife, name: S.name || '', usedCodes: S.usedCodes || [], time: Math.floor(playTime), done: realDone() };
+  return { v: 1, ts: S.ts || 0, coins: S.coins, skins: S.skins, hats: S.hats, skin: S.skin, hat: S.hat, name: S.name || '', usedCodes: S.usedCodes || [], time: Math.floor(playTime), done: realDone() };
 }
 // nowszy zapis wygrywa (monety, wybrany wygląd); zdobyte przedmioty i ukończone poziomy sumują się
 function mergeData(r) {
   if (testOn || !r || typeof r !== 'object') return false;
   const rs = Array.isArray(r.skins) ? r.skins.filter(okSkin) : [], rh = Array.isArray(r.hats) ? r.hats.filter(h => HATS.some(x => x.id === h)) : [];
-  const rk = Array.isArray(r.knives) ? r.knives.filter(k => KNIVES.some(x => x.id === k)) : [];
-  const skins = [...new Set([...save.skins, ...rs])], hats = [...new Set([...save.hats, ...rh])], knives = [...new Set([...save.knives, ...rk])];
+  const skins = [...new Set([...save.skins, ...rs])], hats = [...new Set([...save.hats, ...rh])];
   const usedCodes = [...new Set([...(save.usedCodes || []), ...(Array.isArray(r.usedCodes) ? r.usedCodes : [])].filter(code => REDEEMABLE_CODES.includes(code)))];
   const newer = (r.ts || 0) > (save.ts || 0), base = newer ? r : save;
   const rn = r.name ? String(r.name).slice(0, 16) : '', nm = newer && rn ? rn : (save.name || rn);
-  save = { coins: Math.max(0, Math.floor(Number(base.coins) || 0)), skins, hats, knives,
+  save = { coins: Math.max(0, Math.floor(Number(base.coins) || 0)), skins, hats,
     skin: skins.includes(base.skin) ? base.skin : 'red', hat: hats.includes(base.hat) ? base.hat : null,
-    knife: base.knife === undefined ? (knives.includes(save.knife) ? save.knife : null) : (knives.includes(base.knife) ? base.knife : null),
     name: nm, usedCodes, ts: Math.max(save.ts || 0, r.ts || 0) };
   playTime = Math.max(playTime, Number(r.time) || 0);
   if (Array.isArray(r.done)) r.done.forEach((v, i) => { if (v === true && i < done.length) done[i] = true; });
   return true;
 }
 const b36 = n => Math.max(0, Math.floor(n) || 0).toString(36);
-// format: P.monety.czas.skorka.czapka.poziomy.maskaSkorek.maskaCzapek.wzoryCH...noz.maskaNozy
+// format: P.monety.czas.skorka.czapka.poziomy.maskaSkorek.maskaCzapek.wzoryCH
 function encodeCode() {
   const S = realSave(), D = realDone();
   const mask = (all, owned) => all.reduce((m, it, i) => owned.includes(it.id) ? m | (1n << BigInt(i)) : m, 0n).toString(36);
@@ -293,24 +293,22 @@ function encodeCode() {
   const skin = S.skin.startsWith('ch:') ? '_' + b36(+S.skin.slice(3)) : b36(SKINS.findIndex(k => k.id === S.skin));
   const ch = S.skins.filter(id => id.startsWith('ch:')).map(id => b36(+id.slice(3))).join(',');
   const usedMask = REDEEMABLE_CODES.reduce((m, code, i) => S.usedCodes.includes(code) ? m | (1 << i) : m, 0);
-  return ['P', b36(S.coins), b36((S.ts || 0) / 1000), skin, b36(HATS.findIndex(h => h.id === S.hat) + 1), b36(dm), mask(SKINS, S.skins), mask(HATS, S.hats), ch, b36(playTime), b36(usedMask), b36(KNIVES.findIndex(k => k.id === S.knife) + 1), mask(KNIVES, S.knives)].join('.');
+  return ['P', b36(S.coins), b36((S.ts || 0) / 1000), skin, b36(HATS.findIndex(h => h.id === S.hat) + 1), b36(dm), mask(SKINS, S.skins), mask(HATS, S.hats), ch, b36(playTime), b36(usedMask)].join('.');
 }
 function decodeCode(c) {
   c = c.trim();
   if (c.startsWith('PK1-')) return JSON.parse(decodeURIComponent(escape(atob(c.slice(4)))));
-  const [v, co, ts, sk, ht, dn, sm, hm, ch, tm, uc, kn, km] = c.split('.');
+  const [v, co, ts, sk, ht, dn, sm, hm, ch, tm, uc] = c.split('.');
   if (v !== 'P' || sm == null) throw 0;
   const big = t => [...(t || '0')].reduce((a, d) => a * 36n + BigInt(parseInt(d, 36)), 0n);
-  const sM = big(sm), hM = big(hm), kM = big(km), dM = parseInt(dn, 36) || 0;
+  const sM = big(sm), hM = big(hm), dM = parseInt(dn, 36) || 0;
   const seeds = (ch || '').split(',').filter(Boolean).map(t => 'ch:' + parseInt(t, 36));
   return {
     ts: (parseInt(ts, 36) || 0) * 1000, coins: parseInt(co, 36) || 0,
     skins: [...SKINS.filter((k, i) => (sM >> BigInt(i)) & 1n).map(k => k.id), ...seeds],
     hats: HATS.filter((h, i) => (hM >> BigInt(i)) & 1n).map(h => h.id),
-    knives: KNIVES.filter((k, i) => (kM >> BigInt(i)) & 1n).map(k => k.id),
     skin: sk[0] === '_' ? 'ch:' + parseInt(sk.slice(1), 36) : (SKINS[parseInt(sk, 36)] || SKINS[0]).id,
     hat: (HATS[parseInt(ht, 36) - 1] || {}).id || null,
-    knife: kn == null ? undefined : ((KNIVES[parseInt(kn, 36) - 1] || {}).id || null),
     usedCodes: REDEEMABLE_CODES.filter((code, i) => ((parseInt(uc, 36) || 0) >> i) & 1),
     done: LEVELS.map((L, i) => !!((dM >> i) & 1)),
     time: parseInt(tm, 36) || 0
@@ -377,7 +375,7 @@ function enableTest() {
   if (testOn) return;
   realSnap = { save: JSON.parse(JSON.stringify(save)), done: done.slice() };
   const caseHardened = [...Array.from({ length: 999 }, (_, i) => 'ch:' + (i + 1)), BLUE_PATTERN_ID];
-  save = { ...save, coins: 999999, skins: [...SKINS.map(k => k.id), ...caseHardened], hats: HATS.map(h => h.id), knives: KNIVES.map(k => k.id) };
+  save = { ...save, coins: 999999, skins: [...SKINS.map(k => k.id), ...caseHardened], hats: HATS.map(h => h.id) };
   done = done.map(() => true); testOn = true; localWrite();
 }
 function disableTest() {
@@ -387,7 +385,7 @@ function disableTest() {
 const CODES = {
   test: () => {
     if (testOn) { disableTest(); return 'Tryb testowy wyłączony. Wrócił Twój prawdziwy postęp.'; }
-    enableTest(); return 'Tryb testowy włączony: masz wszystkie skórki, wzory Case Hardened, Galaxy Saturn, czapki, noże, poziomy i 999999 monet. Wpisz kod ponownie, aby wyłączyć.';
+    enableTest(); return 'Tryb testowy włączony: masz wszystkie skórki, wzory Case Hardened, Galaxy Saturn, czapki, poziomy i 999999 monet. Wpisz kod ponownie, aby wyłączyć.';
   },
   secret: () => {
     save.coins += 1000;
@@ -636,7 +634,7 @@ function compareRarity(a, b) {
 }
 const sortByRarity = items => items.slice().sort(compareRarity);
 let NOW = 0;
-const SRC = { s: 'skrzynka kolorów', p: 'skrzynka premium', c: 'Case Hardened', h: 'skrzynka czapek', k: 'skrzynka noży', d: 'domyślny', x: 'kod HTML' };
+const SRC = { s: 'skrzynka kolorów', p: 'skrzynka premium', c: 'Case Hardened', h: 'skrzynka czapek', d: 'domyślny', x: 'kod HTML' };
 const SKINS = [
   { id: 'red', n: 'Czerwony', r: 'c', t: 's', c: 'd', c1: '#dc3232' },
   { id: 'blue', n: 'Niebieski', r: 'c', t: 's', c: 's', c1: '#2f6fdc' },
@@ -721,36 +719,10 @@ HATS.push(
   { id: 'neonvisor', n: 'Neonowy wizjer', r: 'e' }, { id: 'moon', n: 'Półksiężyc', r: 'l' }
 );
 HATS.forEach(h => { h.c = 'h'; });
-const KNIVES = [
-  { id: 'bayonet', n: 'Bayonet', r: 'c', c: 'k' },
-  { id: 'karambit', n: 'Karambit', r: 'r', c: 'k' },
-  { id: 'butterfly', n: 'Butterfly', r: 'e', c: 'k' },
-  { id: 'twin', n: 'Shadow Daggers', r: 'l', c: 'k' },
-  { id: 'bowie', n: 'Bowie', r: 'e', c: 'k' },
-  { id: 'classic', n: 'Classic Knife', r: 'c', c: 'k' },
-  { id: 'falchion', n: 'Falchion', r: 'r', c: 'k' },
-  { id: 'flip', n: 'Flip Knife', r: 'c', c: 'k' },
-  { id: 'gut', n: 'Gut Knife', r: 'c', c: 'k' },
-  { id: 'huntsman', n: 'Huntsman', r: 'r', c: 'k' },
-  { id: 'm9', n: 'M9 Bayonet', r: 'e', c: 'k' },
-  { id: 'navaja', n: 'Navaja', r: 'c', c: 'k' },
-  { id: 'nomad', n: 'Nomad', r: 'r', c: 'k' },
-  { id: 'paracord', n: 'Paracord', r: 'c', c: 'k' },
-  { id: 'skeleton', n: 'Skeleton', r: 'e', c: 'k' },
-  { id: 'stiletto', n: 'Stiletto', r: 'e', c: 'k' },
-  { id: 'survival', n: 'Survival Knife', r: 'c', c: 'k' },
-  { id: 'ursus', n: 'Ursus', r: 'c', c: 'k' },
-  { id: 'kukri', n: 'Kukri', r: 'r', c: 'k' },
-  { id: 'talon', n: 'Talon', r: 'e', c: 'k' }
-];
-const KNIFE_IDS = new Set(KNIVES.map(k => k.id));
-save.knives = [...new Set((Array.isArray(save.knives) ? save.knives : []).filter(id => KNIVES.some(k => k.id === id)))];
-if (!save.knives.includes(save.knife)) save.knife = null;
 try { localStorage.setItem('pk_save', JSON.stringify(save)); } catch (e) {}
 const CRATES = {
   s: { name: 'Skrzynka kolorów', price: 40, col: '#3b6fb6', info: 'kolory, gradienty i wzory' },
   h: { name: 'Skrzynka czapek', price: 40, col: '#9a5a2b', info: 'czapki' },
-  k: { name: 'Skrzynka noży', price: 80, col: '#bd3f5b', info: 'animowane noże z ostrzem dopasowanym do koloru skina' },
   p: { name: 'Skrzynka premium', price: 100, col: '#6a3fb0', info: 'Doppler (fazy, Rubin, Szafir, Czarna Perła), Gamma Doppler, Fade, Liquid Glass, perłowy, błyszczący, metaliczny' },
   c: { name: 'Case Hardened', price: 70, col: '#1f4fa8', info: 'losowy wzór między żółtym a niebieskim (im więcej niebieskiego, tym rzadszy)' }
 };
@@ -786,11 +758,11 @@ function openCrate(kind) {
   const C = CRATES[kind];
   if (reveal || save.coins < C.price) return;
   save.coins -= C.price;
-  const pool = kind === 'h' ? HATS : kind === 'k' ? KNIVES : SKINS.filter(i => i.c === kind);
+  const pool = kind === 'h' ? HATS : SKINS.filter(i => i.c === kind);
   const pick = () => kind === 'c'
     ? (Math.random() < .01 ? getSkin(BLUE_PATTERN_ID) : getSkin('ch:' + (1 + Math.floor(Math.random() * 999))))
     : roll(pool);
-  const it = pick(), list = kind === 'h' ? save.hats : kind === 'k' ? save.knives : save.skins, dup = list.includes(it.id);
+  const it = pick(), list = kind === 'h' ? save.hats : save.skins, dup = list.includes(it.id);
   const refund = dup ? Math.round(REFUND[it.r] * C.price / 40) : 0;
   if (dup) save.coins += refund; else list.push(it.id);
   const strip = Array.from({ length: SPIN.n }, pick); strip[SPIN.win] = it;
@@ -1236,160 +1208,11 @@ function drawHat(id, x, y, w) {
   }
   ctx.lineWidth = 1;
 }
-function drawKnife(id, x, y, w, h, face, skinId) {
-  if (!KNIFE_IDS.has(id)) return;
-  const skin = getSkin(skinId), side = face < 0 ? -1 : 1;
-  const t = NOW, cycle = ((t % 2500) + 2500) % 2500;
-  ctx.save();
-  ctx.translate(x + (side > 0 ? w : 0), y + h * .72);
-  ctx.scale(side * w / 26, w / 26);
-  const blade = ctx.createLinearGradient(8, -14, 50, 2);
-  blade.addColorStop(0, shade(skin.c1, .32)); blade.addColorStop(.38, skin.c1);
-  blade.addColorStop(.72, skin.c2 || skin.c1); blade.addColorStop(1, shade(skin.c1, -.3));
-  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  const drawBlade = (offset, fill) => {
-    ctx.beginPath();
-    if (id === 'butterfly') {
-      ctx.moveTo(0, -1 + offset); ctx.lineTo(49, -6 + offset); ctx.lineTo(57, -2 + offset);
-      ctx.lineTo(50, 1 + offset); ctx.lineTo(1, 2 + offset);
-    } else if (id === 'karambit') {
-      ctx.moveTo(7, -2 + offset); ctx.quadraticCurveTo(21, -18 + offset, 39, -13 + offset);
-      ctx.quadraticCurveTo(54, -9 + offset, 54, -1 + offset); ctx.quadraticCurveTo(55, 7 + offset, 48, 9 + offset);
-      ctx.lineTo(39, 7 + offset); ctx.quadraticCurveTo(48, 4 + offset, 47, -1 + offset);
-      ctx.quadraticCurveTo(45, -8 + offset, 34, -8 + offset); ctx.quadraticCurveTo(21, -8 + offset, 9, 2 + offset);
-    } else if (id === 'talon') {
-      ctx.moveTo(7, -2 + offset); ctx.quadraticCurveTo(23, -14 + offset, 49, -12 + offset);
-      ctx.quadraticCurveTo(64, -8 + offset, 65, -1 + offset); ctx.quadraticCurveTo(67, 5 + offset, 61, 8 + offset);
-      ctx.lineTo(53, 5 + offset); ctx.quadraticCurveTo(62, 2 + offset, 58, -4 + offset);
-      ctx.quadraticCurveTo(51, -9 + offset, 36, -8 + offset); ctx.quadraticCurveTo(21, -8 + offset, 9, 2 + offset);
-    } else if (id === 'bowie') {
-      ctx.moveTo(7, -3 + offset); ctx.lineTo(39, -10 + offset); ctx.lineTo(61, -5 + offset);
-      ctx.lineTo(56, -1 + offset); ctx.lineTo(64, 0 + offset); ctx.lineTo(8, 3 + offset);
-    } else if (id === 'falchion') {
-      ctx.moveTo(7, -3 + offset); ctx.quadraticCurveTo(35, -14 + offset, 60, -7 + offset);
-      ctx.quadraticCurveTo(64, -2 + offset, 58, 1 + offset); ctx.lineTo(8, 3 + offset);
-    } else if (id === 'kukri') {
-      ctx.moveTo(7, -3 + offset); ctx.quadraticCurveTo(27, -5 + offset, 38, -15 + offset);
-      ctx.quadraticCurveTo(57, -13 + offset, 64, -3 + offset); ctx.quadraticCurveTo(61, 3 + offset, 50, 3 + offset);
-      ctx.lineTo(8, 3 + offset);
-    } else if (id === 'gut') {
-      ctx.moveTo(7, -2 + offset); ctx.lineTo(44, -7 + offset); ctx.quadraticCurveTo(64, -8 + offset, 59, 1 + offset);
-      ctx.quadraticCurveTo(53, 5 + offset, 46, 2 + offset); ctx.lineTo(8, 3 + offset);
-    } else if (id === 'ursus') {
-      ctx.moveTo(7, -3 + offset); ctx.quadraticCurveTo(34, -11 + offset, 58, -6 + offset);
-      ctx.lineTo(61, -1 + offset); ctx.quadraticCurveTo(48, 4 + offset, 8, 3 + offset);
-    } else if (id === 'navaja' || id === 'flip') {
-      ctx.moveTo(7, -2 + offset); ctx.lineTo(id === 'navaja' ? 43 : 52, -6 + offset);
-      ctx.lineTo(id === 'navaja' ? 47 : 56, -1 + offset); ctx.lineTo(8, 3 + offset);
-    } else if (id === 'stiletto') {
-      ctx.moveTo(7, -2 + offset); ctx.lineTo(64, -4 + offset); ctx.lineTo(58, 0 + offset); ctx.lineTo(8, 2 + offset);
-    } else if (id === 'classic') {
-      ctx.moveTo(7, -3 + offset); ctx.lineTo(56, -4 + offset); ctx.lineTo(63, -1 + offset); ctx.lineTo(57, 1 + offset); ctx.lineTo(8, 3 + offset);
-    } else if (id === 'survival') {
-      ctx.moveTo(7, -4 + offset); ctx.lineTo(42, -10 + offset); ctx.lineTo(62, -4 + offset);
-      ctx.lineTo(58, 1 + offset); ctx.lineTo(8, 3 + offset);
-    } else if (id === 'huntsman') {
-      ctx.moveTo(7, -4 + offset); ctx.lineTo(39, -11 + offset); ctx.lineTo(62, -6 + offset);
-      ctx.lineTo(58, 1 + offset); ctx.lineTo(8, 3 + offset);
-    } else if (id === 'm9') {
-      ctx.moveTo(7, -4 + offset); ctx.lineTo(43, -11 + offset); ctx.lineTo(61, -6 + offset);
-      ctx.lineTo(58, -3 + offset); ctx.lineTo(63, 0 + offset); ctx.lineTo(8, 3 + offset);
-    } else if (id === 'nomad') {
-      ctx.moveTo(7, -3 + offset); ctx.quadraticCurveTo(38, -12 + offset, 63, -5 + offset);
-      ctx.lineTo(57, 1 + offset); ctx.lineTo(8, 3 + offset);
-    } else if (id === 'skeleton') {
-      ctx.moveTo(7, -2 + offset); ctx.lineTo(63, -5 + offset); ctx.lineTo(57, 0 + offset); ctx.lineTo(8, 2 + offset);
-    } else if (id === 'twin') {
-      ctx.moveTo(7, -2 + offset); ctx.lineTo(57, -7 + offset); ctx.lineTo(63, -3 + offset); ctx.lineTo(57, 1 + offset); ctx.lineTo(8, 2 + offset);
-    } else {
-      ctx.moveTo(8, -4 + offset); ctx.lineTo(47, -8 + offset); ctx.lineTo(42, -1 + offset); ctx.lineTo(9, 2 + offset);
-    }
-    ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.stroke();
-  };
-  const drawHandle = () => {
-    const ringPommel = id === 'karambit' || id === 'talon', gripBack = ringPommel ? -4 : -8;
-    ctx.fillStyle = '#252b38'; ctx.strokeStyle = '#111722'; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(gripBack, -2); ctx.lineTo(5, -2.5); ctx.lineTo(7, -1.2);
-    ctx.lineTo(6, 1.8); ctx.lineTo(gripBack, 2); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = .8;
-    for (let i = ringPommel ? -1 : -5; i <= 3; i += 4) { ctx.beginPath(); ctx.moveTo(i, -1.7); ctx.lineTo(i + 1.5, 1.7); ctx.stroke(); }
-    if (id === 'paracord') {
-      ctx.strokeStyle = shade(skin.c1, .2); ctx.lineWidth = 1.4;
-      for (let i = -5; i <= 3; i += 3) { ctx.beginPath(); ctx.moveTo(i, -1.7); ctx.lineTo(i + 1.5, 1.7); ctx.stroke(); }
-    }
-    if (id === 'skeleton') {
-      ctx.fillStyle = '#111722';
-      [-5, 0, 5].forEach(px => { ctx.beginPath(); ctx.arc(px, 0, 1.1, 0, Math.PI * 2); ctx.fill(); });
-    }
-    if (ringPommel) {
-      ctx.beginPath(); ctx.arc(-8, 0, 4.2, 0, Math.PI * 2); ctx.strokeStyle = '#111722'; ctx.lineWidth = 2.8; ctx.stroke();
-      ctx.beginPath(); ctx.arc(-8, 0, 3.5, 0, Math.PI * 2); ctx.strokeStyle = '#aeb8c7'; ctx.lineWidth = 1.1; ctx.stroke();
-    }
-  };
-  const drawGuard = () => {
-    ctx.beginPath(); ctx.moveTo(5, -3.5); ctx.lineTo(8, -2.5); ctx.lineTo(9, 0);
-    ctx.lineTo(8, 2.5); ctx.lineTo(5, 3.5); ctx.closePath();
-    ctx.fillStyle = '#566071'; ctx.strokeStyle = '#171d28'; ctx.lineWidth = 1; ctx.fill(); ctx.stroke();
-  };
-  if (id === 'butterfly') {
-    const trick = cycle < 1320 ? (cycle / 1320) * (cycle / 1320) * (3 - 2 * cycle / 1320) * Math.PI * 2 : 0;
-    const handle = (angle, yOff) => {
-      ctx.save(); ctx.translate(8, -2 + yOff); ctx.rotate(angle);
-      ctx.fillStyle = '#252b38'; ctx.strokeStyle = '#111722'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(0, -2); ctx.lineTo(-18, -3.5); ctx.lineTo(-20, 0); ctx.lineTo(-2, 2); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,.32)'; ctx.lineWidth = .8;
-      ctx.beginPath(); ctx.moveTo(-15, -2); ctx.lineTo(-13, 1); ctx.moveTo(-9, -1.5); ctx.lineTo(-7, 1.5); ctx.stroke();
-      ctx.restore();
-    };
-    const hinge = Math.sin(trick) * 1.7;
-    handle(hinge, -2.5); handle(-hinge, 2.5);
-    ctx.save(); ctx.translate(8, -2); ctx.rotate(trick);
-    ctx.strokeStyle = shade(skin.c1, -.3); ctx.lineWidth = 1;
-    drawBlade(0, blade);
-    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(4, -3); ctx.lineTo(35, -8); ctx.stroke();
-    ctx.restore();
-    ctx.beginPath(); ctx.arc(8, -2, 2.3, 0, Math.PI * 2); ctx.fillStyle = '#bac4d2'; ctx.fill();
-  } else {
-    const spin = cycle < 850 ? (cycle / 850) * (cycle / 850) * (3 - 2 * cycle / 850) * Math.PI * 2 : Math.sin((cycle - 850) / 1650 * Math.PI * 2) * .035;
-    ctx.rotate(id === 'karambit' ? spin : id === 'talon' ? Math.sin(t / 480) * .14 : Math.sin(t / 330) * .055);
-    if (id === 'twin') {
-      const sway = Math.sin(t / 190) * .12;
-      [-3.5, 3.5].forEach((offset, i) => {
-        ctx.save(); ctx.translate(0, offset); ctx.rotate(i ? -sway : sway);
-        drawHandle(); drawGuard(); ctx.strokeStyle = shade(skin.c1, -.35); ctx.lineWidth = 1;
-        drawBlade(0, blade); ctx.restore();
-      });
-    } else {
-      drawHandle(); drawGuard();
-      ctx.strokeStyle = shade(skin.c1, -.35); ctx.lineWidth = 1;
-      drawBlade(0, blade);
-      if (id === 'survival') {
-        ctx.strokeStyle = shade(skin.c1, -.45); ctx.lineWidth = .8;
-        for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(25 + i * 3, -9 + i * .5); ctx.lineTo(27 + i * 3, -7 + i * .5); ctx.stroke(); }
-      }
-    }
-    ctx.strokeStyle = 'rgba(255,255,255,.88)'; ctx.lineWidth = .9;
-    ctx.beginPath();
-    if (id === 'karambit') {
-      ctx.moveTo(12, -4); ctx.quadraticCurveTo(30, -17, 48, -9);
-    } else if (id === 'talon') {
-      ctx.moveTo(12, -4); ctx.quadraticCurveTo(38, -14, 59, -8);
-    } else if (id === 'twin') {
-      ctx.moveTo(12, -5); ctx.lineTo(57, -8); ctx.moveTo(12, 1); ctx.lineTo(57, -2);
-    } else {
-      ctx.moveTo(12, -4); ctx.lineTo(id === 'stiletto' ? 59 : 56, id === 'bowie' ? -7 : -5);
-    }
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-function drawPlayer(x, y, w, h, face, skinId, hatId, knifeId) {
+function drawPlayer(x, y, w, h, face, skinId, hatId) {
   drawBlock(x, y, w, h, getSkin(skinId), 9);
   ctx.fillStyle = '#fff'; ctx.fillRect(x + (face > 0 ? .53 : .14) * w, y + h * .24, w * .32, w * .32);
   ctx.fillStyle = '#111'; ctx.fillRect(x + (face > 0 ? .68 : .21) * w, y + h * .24 + w * .1, w * .14, w * .14);
   if (hatId) drawHat(hatId, x, y, w);
-  if (knifeId) drawKnife(knifeId, x, y, w, h, face, skinId);
 }
 
 // ---------- Lobby i sklep ----------
@@ -1446,7 +1269,6 @@ function crateArt(kind, x, y, w, col, hv) {
   ctx.fillStyle = '#ffd54f'; ctx.fillRect(x + w / 2 - 10, y + 28, 20, 16);
   if (kind === 's') [['#e53935', 12], ['#fdd835', 30], ['#43a047', w - 46], ['#2196f3', w - 28]].forEach(([c, dx]) => { ctx.fillStyle = c; ctx.fillRect(x + dx, y + 54, 14, 14); });
   else if (kind === 'h') { drawHat('top', x + 14, y + 74, 22); drawHat('crown', x + w - 36, y + 74, 22); }
-  else if (kind === 'k') drawKnife('karambit', x + w / 2 - 59, y + 18, 30, 30, 1, 'blue');
   else if (kind === 'p') { drawBlock(x + 12, y + 50, 18, 18, getSkin('dp2'), 3); drawBlock(x + w - 34, y + 50, 18, 18, getSkin('sapphire'), 3); }
   else { drawBlock(x + 12, y + 50, 18, 18, getSkin('ch:42'), 3); drawBlock(x + w - 34, y + 50, 18, 18, getSkin('ch:777'), 3); }
   ctx.restore();
@@ -1469,7 +1291,7 @@ function grid(label, y, items, owned, eq, drawItem, pick, cols, tileSize) {
   });
 }
 function drawShop() {
-  const ids = ['s', 'h', 'p', 'c', 'k'], gap = 8, cw = Math.min(140, (viewW - 40 - (ids.length - 1) * gap) / ids.length), x0 = (viewW - (ids.length * cw + (ids.length - 1) * gap)) / 2, cx = viewW / 2;
+  const ids = ['s', 'h', 'p', 'c'], gap = 8, cw = Math.min(140, (viewW - 40 - (ids.length - 1) * gap) / ids.length), x0 = (viewW - (ids.length * cw + (ids.length - 1) * gap)) / 2, cx = viewW / 2;
   title('SKLEP', 62, 44);
   btn(20, 20, 110, 36, '← Lobby', () => load(-1));
   coinHud(20, 88);
@@ -1483,11 +1305,11 @@ function drawShop() {
     ctx.fillStyle = ok ? '#fff' : '#ff8a80'; ctx.textAlign = 'left'; ctx.font = 'bold 16px system-ui, sans-serif'; ctx.fillText(C.price, x + cw / 2 - 8, 266);
   });
   shadowOval(51, 247, 26);
-  ctx.save(); ctx.translate(30, 178); ctx.scale(1.5, 1.5); drawPlayer(0, 0, 28, 42, 1, save.skin, save.hat, save.knife); ctx.restore();
+  ctx.save(); ctx.translate(30, 178); ctx.scale(1.5, 1.5); drawPlayer(0, 0, 28, 42, 1, save.skin, save.hat); ctx.restore();
 
   const cols = Math.max(4, Math.floor((viewW - 40 + 5) / 45)), maxN = cols * 3;
-  const tabW = 108, tabGap = 4, tabX = (viewW - (tabW * 5 + tabGap * 4)) / 2;
-  ['Skórki', 'Premium', 'Case Hardened', 'Czapki', 'Noże'].forEach((lab, i) => btn(tabX + i * (tabW + tabGap), 290, tabW, 32, lab, () => { shopTab = i; if (i === 2) chPage = 0; }, shopTab === i ? '#2e6b8a' : '#3a3f5a', 12));
+  const tabW = 108, tabGap = 4, tabX = (viewW - (tabW * 4 + tabGap * 3)) / 2;
+  ['Skórki', 'Premium', 'Case Hardened', 'Czapki'].forEach((lab, i) => btn(tabX + i * (tabW + tabGap), 290, tabW, 32, lab, () => { shopTab = i; if (i === 2) chPage = 0; }, shopTab === i ? '#2e6b8a' : '#3a3f5a', 12));
   const eqSkin = id => { save.skin = id; }, skinTile = (it, x, y) => drawBlock(x + 9, y + 12, 20, 22, it, 4);
   if (shopTab === 0) grid('', 346, sortByRarity(SKINS.filter(k => k.c === 's' || k.c === 'd')), save.skins, save.skin, skinTile, eqSkin, cols);
   else if (shopTab === 1) grid('', 346, sortByRarity(SKINS.filter(k => k.c === 'p' || (k.id === 'saturn' && save.skins.includes(k.id)))), save.skins, save.skin, skinTile, eqSkin, cols);
@@ -1520,13 +1342,6 @@ function drawShop() {
       ctx.save(); ctx.translate(x + 9, y + 29); ctx.scale(.65, .65);
       drawBlock(0, 0, 24, 22, { t: 's', c1: '#8d99a6' }, 5); drawHat(it.id, 0, 0, 24); ctx.restore();
     }, id => { save.hat = id; }, cols);
-  } else {
-    const knifeTile = 60, knifeCols = Math.max(4, Math.floor((viewW - 40 + 6) / (knifeTile + 6)));
-    grid('', 346, [{ id: null, n: 'Brak noża' }, ...sortByRarity(KNIVES)], save.knives, save.knife, (it, x, y) => {
-      if (it.id === null) { ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '12px system-ui, sans-serif'; ctx.fillText('brak', x + knifeTile / 2, y + knifeTile / 2 + 4); return; }
-      ctx.save(); ctx.translate(x + knifeTile / 2, y + 16); ctx.scale(.76, .76); drawKnife(it.id, -59, 0, 30, 30, 1, save.skin); ctx.restore();
-      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '9px system-ui, sans-serif'; ctx.fillText(it.n, x + knifeTile / 2, y + knifeTile - 4, knifeTile - 4);
-    }, id => { save.knife = id; }, knifeCols, knifeTile);
   }
   const tip = hover >= 0 && cards[hover] && cards[hover].tip;
   ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '15px system-ui, sans-serif'; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4;
@@ -1535,8 +1350,7 @@ function drawShop() {
 function shadowOval(cx, y, rx) { ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(cx, y, rx, 8, 0, 0, 7); ctx.fill(); }
 function itemPreview(kind, it, cx, yTop, sc) {
   ctx.save();
-  if (kind === 'k') { ctx.translate(cx, yTop); ctx.scale(sc, sc); drawKnife(it.id, -59, 0, 30, 30, 1, save.skin); }
-  else if (kind !== 'h') { ctx.translate(cx - 15 * sc, yTop); ctx.scale(sc, sc); drawBlock(0, 0, 30, 40, it, 6); }
+  if (kind !== 'h') { ctx.translate(cx - 15 * sc, yTop); ctx.scale(sc, sc); drawBlock(0, 0, 30, 40, it, 6); }
   else { ctx.translate(cx - 15 * sc, yTop + 36 * sc); ctx.scale(sc, sc); drawBlock(0, 0, 30, 30, { t: 's', c1: '#8d99a6' }, 6); drawHat(it.id, 0, 0, 30); }
   ctx.restore();
 }
@@ -1560,7 +1374,7 @@ function drawReveal(t) {
       const col = R[si.r][1];
       ctx.fillStyle = shade(col, -.6); ctx.fillRect(x, top, cw, ch);
       ctx.fillStyle = col; ctx.fillRect(x, top + ch - 6, cw, 6);
-      itemPreview(reveal.kind, si, x + cw / 2, top + 14, reveal.kind === 'k' || reveal.kind === 'h' ? 1.4 : 2.1);
+      itemPreview(reveal.kind, si, x + cw / 2, top + 14, reveal.kind === 'h' ? 1.4 : 2.1);
       ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '12px system-ui, sans-serif'; ctx.fillText(si.sn || si.n, x + cw / 2, top + ch - 14);
     });
     ctx.restore();
@@ -1629,7 +1443,7 @@ function draw(t) {
   for (const tr of trail) { ctx.globalAlpha = tr.a * .7; drawBlock(tr.x, tr.y, p.w, p.h, mySkin, 0); }
   ctx.globalAlpha = 1;
   if (invul > 0 && Math.floor(NOW / 80) % 2) ctx.globalAlpha = .45;
-  drawPlayer(p.x, p.y, p.w, p.h, face, save.skin, save.hat, save.knife);
+  drawPlayer(p.x, p.y, p.w, p.h, face, save.skin, save.hat);
   ctx.globalAlpha = 1;
   ctx.restore();
 
