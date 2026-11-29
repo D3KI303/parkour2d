@@ -1147,6 +1147,8 @@ function update(dt) {
     trail.push({ type: 'printstream', x: p.x, y: p.y, a: .75, face });
   } else if (save.skin === 'howl' && lv >= 0) {
     trail.push({ type: 'howl-lava', x: p.x + p.w * (.5 - face * .18), y: p.y + p.h * .72, a: .85, face, born: NOW });
+  } else if (save.skin === 'rgb' && horizontalInput) {
+    trail.push({ type: 'rgb', x: p.x, y: p.y, a: .9, hue: (NOW / 8) % 360, face });
   } else if (dashT > 0) {
     trail.push({ x: p.x, y: p.y, a: .75, hue: (NOW / 8) % 360, face });
   }
@@ -2493,6 +2495,31 @@ function draw(t) {
           endX + direction * length * .25, startY - Math.sin(NOW / 190 + i) * p.h * .13,
           endX, startY + Math.sin(NOW / 130 + i * 2) * p.h * .16);
         ctx.stroke();
+      }
+      ctx.restore();
+      continue;
+    }
+    if (tr.type === 'rgb') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = tr.a * .72;
+      const direction = tr.face || face, edge = tr.x + (direction > 0 ? 0 : p.w);
+      const length = p.w * (1.1 + tr.a * 2.4), centerY = tr.y + p.h * .5;
+      for (let i = 0; i < 3; i++) {
+        const color = 'hsl(' + ((tr.hue + i * 120) % 360) + ',100%,' + (58 + i * 5) + '%)';
+        const offset = (i - 1) * p.h * .2;
+        ctx.strokeStyle = color; ctx.fillStyle = color;
+        ctx.shadowColor = color; ctx.shadowBlur = 7 + i * 2;
+        ctx.lineWidth = Math.max(1.2, p.w * (.045 + i * .006));
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.moveTo(edge, centerY + offset);
+        ctx.bezierCurveTo(edge - direction * length * .28, centerY + offset - p.h * .12,
+          edge - direction * length * .62, centerY + offset + p.h * .13,
+          edge - direction * length, centerY + offset - p.h * .04);
+        ctx.stroke();
+        const shardX = edge - direction * length * (.5 + i * .12), shardY = centerY + offset;
+        ctx.beginPath(); ctx.moveTo(shardX, shardY - 2); ctx.lineTo(shardX + direction * 3, shardY);
+        ctx.lineTo(shardX, shardY + 2); ctx.lineTo(shardX - direction * 2, shardY); ctx.closePath(); ctx.fill();
       }
       ctx.restore();
       continue;
