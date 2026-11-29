@@ -80,7 +80,7 @@
     <p><b>Gdzie znaleźć kod:</b> w Spotify otwórz utwór, naciśnij ⋮ → Udostępnij → Kopiuj link do utworu. Wklej cały link albo skopiuj fragment po <code>/track/</code> (przed znakiem <code>?</code>).</p>
     <p id="spotifyGameStatus"></p>
     <div class="row"><button id="spotifyGameStart">Graj</button><button id="spotifyGameClose">Zamknij</button></div>
-    <p>Rytm gry jest stały: 120 BPM. Gra spróbuje odtworzyć utwór w tle. Jeśli przeglądarka zablokuje autoodtwarzanie, kliknij ▶ w odtwarzaczu. Gra nie łączy konta; Spotify może poprosić o zalogowanie.</p>
+    <p>Postać przyspiesza na uderzeniu i zwalnia między nimi. Gra użyje tempa Spotify, jeśli jest dostępne; bez niego przyjmie 120 BPM. Odtwarzacz przygotowuje się po wklejeniu linku, żeby przycisk „Graj” mógł uruchomić muzykę bezpośrednio. Jeśli przeglądarka zablokuje autoodtwarzanie, kliknij ▶ w odtwarzaczu.</p>
   </div>
 </div>
 <div id="spotifyPlayer" hidden>
@@ -203,6 +203,7 @@ const INFINITY_LV = LEVELS.length;
 const SPOTIFY_LV = LEVELS.length + 1;
 let infinity = { random: Math.random, elapsed: 0, lives: 3, lavaX: -260, gameOver: false, bestSaved: false, nextX: 0, lastY: 440, themeAt: 0, platformCount: 1 };
 let spotifyGameTrackId = '', spotifyGameStartedAt = 0, spotifyModeMusic = () => {}, spotifyModeActive = false;
+let spotifyEmbedPosition = 0, spotifyEmbedUpdatedAt = 0, spotifyEmbedPlaying = false;
 const SPOTIFY_GAME_BPM = 120;
 let spotifyRun = { trackId: '', beatOffset: 0, nextBeat: 0, nextX: 530, lastY: 440, platformCount: 1 };
 const GENERATED_PLATFORMS_AHEAD = 2;
@@ -265,7 +266,7 @@ function addSpotifyPlatforms() {
     if (!pl.cp && index % 4 === 2) spikes.push({ x: pl.x + pl.w / 2 - 17, y: pl.y - 16, w: 34, h: 16 });
     else if (!pl.cp && index % 4 === 3) saws.push({ x: pl.x + pl.w / 2, y: pl.y - 28, r: 14 });
     spotifyRun.lastY = y;
-    spotifyRun.nextX += SPEED * 60;
+    spotifyRun.nextX += SPEED * 60 * spotifyTempoScale(beat.bpm) * (120 / beat.bpm);
     spotifyRun.platformCount++;
     platformsAhead++;
   }
@@ -277,10 +278,22 @@ function addSpotifyPlatforms() {
   }
 }
 function spotifyGameBeatState() {
-  const period = 60000 / SPOTIFY_GAME_BPM;
-  const position = Math.max(0, performance.now() - spotifyGameStartedAt);
+  const bpm = spotifyGameBpm(), period = 60000 / bpm, now = performance.now();
+  const embedClock = spotifyEmbedPlaying && spotifyEmbedControllerTrackId === spotifyGameTrackId && spotifyEmbedUpdatedAt > 0;
+  const position = Math.max(0, embedClock ? spotifyEmbedPosition + now - spotifyEmbedUpdatedAt : now - spotifyGameStartedAt);
   return { trackId: spotifyGameTrackId, playing: lv === SPOTIFY_LV && !!spotifyGameTrackId,
-    bpm: SPOTIFY_GAME_BPM, beatIndex: Math.floor(position / period), phase: (position % period) / period };
+    bpm, beatIndex: Math.floor(position / period), phase: (position % period) / period };
+}
+function spotifyGameBpm() {
+  return spotifyTrackId === spotifyGameTrackId && Number.isFinite(spotifyBpm) && spotifyBpm >= 40 && spotifyBpm <= 240
+    ? spotifyBpm : SPOTIFY_GAME_BPM;
+}
+function spotifyTempoScale(bpm) {
+  return Math.min(1.2, Math.max(.85, bpm / SPOTIFY_GAME_BPM));
+}
+function spotifyMovementMultiplier(beat) {
+  const pulse = (1 + Math.cos(beat.phase * Math.PI * 2)) / 2;
+  return spotifyTempoScale(beat.bpm) * (.88 + .24 * pulse);
 }
 function startInfinity() {
   load(INFINITY_LV);
@@ -654,6 +667,7 @@ const spotifyPlayerEl = document.getElementById('spotifyPlayer');
 let spotifyPlayerMount = document.getElementById('spotifyPlayerMount');
 const spotifyPlayerStatusEl = document.getElementById('spotifyPlayerStatus');
 let spotifyIframeApiPromise = null, spotifyEmbedController = null, spotifyPlayerRequest = 0;
+let spotifyEmbedControllerTrackId = '', spotifyEmbedReady = false, spotifyPlayOnReady = false, spotifyPrepareTimer = 0;
 function setSpotifyGameStatus(message) { spotifyGameStatusEl.textContent = message; }
 function restoreSpotifyPlayerMount() {
   if (!spotifyPlayerMount.isConnected) {
@@ -684,38 +698,71 @@ function stopSpotifyPlayer() {
     spotifyEmbedController.destroy();
     spotifyEmbedController = null;
   }
+  spotifyEmbedControllerTrackId = ''; spotifyEmbedReady = false; spotifyPlayOnReady = false;
+  spotifyEmbedPosition = 0; spotifyEmbedUpdatedAt = 0; spotifyEmbedPlaying = false;
   restoreSpotifyPlayerMount();
   spotifyPlayerStatusEl.textContent = '';
   spotifyPlayerEl.hidden = true;
 }
-function startSpotifyPlayer(id) {
-  const request = ++spotifyPlayerRequest;
-  restoreSpotifyPlayerMount();
+function playSpotifyController(controller, request) {
+  if (request !== spotifyPlayerRequest || controller !== spotifyEmbedController) return;
+  try {
+    controller.play();
+    spotifyPlayerStatusEl.textContent = 'Jeśli utwór nie ruszy, kliknij ▶ w odtwarzaczu.';
+  } catch (error) {
+    spotifyPlayerStatusEl.textContent = 'Kliknij ▶ w odtwarzaczu Spotify.';
+  }
+}
+function startSpotifyPlayer(id, playFromGesture) {
   spotifyPlayerEl.hidden = false;
+  if (spotifyEmbedController && spotifyEmbedControllerTrackId === id) {
+    if (playFromGesture) {
+      if (spotifyEmbedReady) playSpotifyController(spotifyEmbedController, spotifyPlayerRequest);
+      else spotifyPlayOnReady = true;
+    }
+    return;
+  }
+  const request = ++spotifyPlayerRequest;
+  if (spotifyEmbedController) {
+    spotifyEmbedController.destroy();
+    spotifyEmbedController = null;
+  }
+  spotifyEmbedControllerTrackId = ''; spotifyEmbedReady = false; spotifyPlayOnReady = !!playFromGesture;
+  spotifyEmbedPosition = 0; spotifyEmbedUpdatedAt = 0; spotifyEmbedPlaying = false;
+  restoreSpotifyPlayerMount();
   spotifyPlayerStatusEl.textContent = 'Ładowanie utworu…';
   loadSpotifyIframeApi().then(api => {
-    if (request !== spotifyPlayerRequest || lv !== SPOTIFY_LV) return;
+    if (request !== spotifyPlayerRequest) return;
     api.createController(spotifyPlayerMount, {
       uri: 'spotify:track:' + id, width: '100%', height: 152
     }, controller => {
-      if (request !== spotifyPlayerRequest || lv !== SPOTIFY_LV) {
+      if (request !== spotifyPlayerRequest) {
         controller.destroy();
         return;
       }
       spotifyEmbedController = controller;
+      spotifyEmbedControllerTrackId = id;
       controller.addListener('ready', () => {
         if (request !== spotifyPlayerRequest) return;
-        try {
-          controller.play();
-          spotifyPlayerStatusEl.textContent = 'Jeśli utwór nie ruszy, kliknij ▶ w odtwarzaczu.';
-        } catch (error) {
-          spotifyPlayerStatusEl.textContent = 'Kliknij ▶ w odtwarzaczu Spotify.';
-        }
+        spotifyEmbedReady = true;
+        if (spotifyPlayOnReady) {
+          spotifyPlayOnReady = false;
+          playSpotifyController(controller, request);
+        } else spotifyPlayerStatusEl.textContent = 'Odtwarzacz gotowy — kliknij „Graj”, aby spróbować uruchomić muzykę.';
       });
       controller.addListener('playback_started', () => {
+        if (request !== spotifyPlayerRequest) return;
+        spotifyEmbedPlaying = true;
+        spotifyEmbedPosition = 0; spotifyEmbedUpdatedAt = performance.now();
+        if (lv === SPOTIFY_LV) spotifyGameStartedAt = spotifyEmbedUpdatedAt;
         spotifyPlayerStatusEl.textContent = 'Utwór gra w tle.';
       });
       controller.addListener('playback_update', event => {
+        if (request !== spotifyPlayerRequest) return;
+        const position = Number(event.data.position);
+        if (Number.isFinite(position)) spotifyEmbedPosition = Math.max(0, position);
+        spotifyEmbedUpdatedAt = performance.now();
+        spotifyEmbedPlaying = !event.data.isPaused && !event.data.isBuffering;
         if (event.data.isPaused) spotifyPlayerStatusEl.textContent = 'Utwór wstrzymany — kliknij ▶, aby wznowić.';
         else if (!event.data.isBuffering) spotifyPlayerStatusEl.textContent = 'Utwór gra w tle.';
       });
@@ -738,8 +785,10 @@ function extractSpotifyTrackId(value) {
 }
 function openSpotifyGame() {
   spotifyTrackInput.value = preferences.spotifyTrackId || '';
-  setSpotifyGameStatus('Tryb gry używa stałego tempa ' + SPOTIFY_GAME_BPM + ' BPM; link tworzy trasę, bez logowania do Spotify.');
+  setSpotifyGameStatus('Ruch dopasowuje się do uderzeń. Bez dostępnego BPM używane jest 120 BPM; logowanie do trybu gry nie jest wymagane.');
   spotifyGameEl.hidden = false;
+  const id = extractSpotifyTrackId(spotifyTrackInput.value);
+  if (id) startSpotifyPlayer(id, false);
 }
 function startSpotifyGame() {
   const id = extractSpotifyTrackId(spotifyTrackInput.value);
@@ -750,10 +799,20 @@ function startSpotifyGame() {
   spotifyGameStartedAt = performance.now();
   spotifyGameEl.hidden = true;
   load(SPOTIFY_LV);
-  startSpotifyPlayer(id);
+  startSpotifyPlayer(id, true);
 }
 document.getElementById('spotifyGameStart').addEventListener('click', startSpotifyGame);
-document.getElementById('spotifyGameClose').addEventListener('click', () => { spotifyGameEl.hidden = true; });
+document.getElementById('spotifyGameClose').addEventListener('click', () => {
+  spotifyGameEl.hidden = true;
+  if (lv !== SPOTIFY_LV) stopSpotifyPlayer();
+});
+spotifyTrackInput.addEventListener('input', () => {
+  clearTimeout(spotifyPrepareTimer);
+  spotifyPrepareTimer = setTimeout(() => {
+    const id = extractSpotifyTrackId(spotifyTrackInput.value);
+    if (id) startSpotifyPlayer(id, false);
+  }, 350);
+});
 spotifyTrackInput.addEventListener('keydown', e => { if (e.key === 'Enter') startSpotifyGame(); });
 document.getElementById('spotifyConnect').addEventListener('click', connectSpotify);
 document.getElementById('spotifyDisconnect').addEventListener('click', disconnectSpotify);
@@ -998,16 +1057,17 @@ function update(dt) {
   } else if (lv === SPOTIFY_LV) {
     addSpotifyPlatforms();
   }
+  const movementMultiplier = lv === SPOTIFY_LV ? spotifyMovementMultiplier(spotifyGameBeatState()) : 1;
   if (dashCd > 0) dashCd -= dt;
   if (invul > 0) invul -= dt;
   if (keys['e'] && dashCd <= 0 && dashT <= 0) { dashT = DASH_TIME; dashCd = DASH_CD; dashDir = face; }
 
   if (dashT > 0) {
-    p.x += dashDir * DASH_SPEED * dt; p.vy = 0; dashT -= dt;
+    p.x += dashDir * DASH_SPEED * movementMultiplier * dt; p.vy = 0; dashT -= dt;
     trail.push({ x: p.x, y: p.y, a: .75, hue: (NOW / 8) % 360 });
   } else {
-    if (keys['a']) { p.x -= SPEED * dt; face = -1; }
-    if (keys['d']) { p.x += SPEED * dt; face = 1; }
+    if (keys['a']) { p.x -= SPEED * movementMultiplier * dt; face = -1; }
+    if (keys['d']) { p.x += SPEED * movementMultiplier * dt; face = 1; }
     if ((keys['w'] || keys[' ']) && p.onGround) { p.vy = JUMP; p.onGround = false; }
   }
   trail.forEach(t => t.a -= .008 * dt); trail = trail.filter(t => t.a > 0);
@@ -2187,7 +2247,7 @@ function draw(t) {
   ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui, sans-serif';
   ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4;
   const levelTitle = lv === INFINITY_LV ? 'INFINITY' :
-    lv === SPOTIFY_LV ? '♫ ' + spotifyGameTrackId.slice(0, 8) + ' · ' + SPOTIFY_GAME_BPM + ' BPM' : LEVELS[lv] && LEVELS[lv].name;
+    lv === SPOTIFY_LV ? '♫ ' + spotifyGameTrackId.slice(0, 8) + ' · ' + Math.round(spotifyGameBeatState().bpm) + ' BPM' : LEVELS[lv] && LEVELS[lv].name;
   if (lv >= 0) ctx.fillText(levelTitle || 'SPOTIFY', hudX, 26, viewW - hudX - 16);
   ctx.shadowBlur = 0;
   if (lv >= 0) {
