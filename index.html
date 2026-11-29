@@ -1122,16 +1122,22 @@ function update(dt) {
     if (keys['d']) { p.x += SPEED * movementMultiplier * dt; face = 1; }
     if ((keys['w'] || keys[' ']) && p.onGround) { p.vy = JUMP; p.onGround = false; }
   }
-  trail.forEach(t => t.a -= .01 * dt); trail = trail.filter(t => t.a > 0);
+  trail.forEach(t => { if (t.type !== 'printstream') t.a -= .01 * dt; });
+  trail = trail.filter(t => t.type === 'printstream' || t.a > 0);
 
   const prevBottom = p.y + p.h;
   if (dashT <= 0) p.vy = Math.min(p.vy + GRAVITY * dt, keys['s'] ? MAX_FALL_FAST : MAX_FALL);
   p.y += p.vy * dt;
   p.x = Math.max(0, Math.min(WORLD_W - p.w, p.x));
-  if (dashT > 0 || (save.skin === 'printstream' && (keys['a'] || keys['d']))) {
+  const horizontalInput = keys['a'] || keys['d'] || dashT > 0;
+  if (save.skin === 'printstream' && horizontalInput) {
+    trail.push({ type: 'printstream', x: p.x, y: p.y, a: .75, face });
+  } else if (save.skin === 'howl' && lv >= 0) {
+    trail.push({ type: 'howl-lava', x: p.x + p.w * (.5 - face * .18), y: p.y + p.h * .72, a: .85, face, born: NOW });
+  } else if (dashT > 0) {
     trail.push({ x: p.x, y: p.y, a: .75, hue: (NOW / 8) % 360, face });
-    if (trail.length > 72) trail.shift();
   }
+  if (trail.length > 72) trail.shift();
   p.onGround = false;
 
   if (p.x < groundEnd && prevBottom <= FLOOR + 1 && p.y + p.h >= FLOOR) { p.y = FLOOR - p.h; p.vy = 0; p.onGround = true; }
@@ -1892,7 +1898,7 @@ function galaxyTexture(x, y, w, h, t) {
 function drawBlock(x, y, w, h, sk, d) {
   const a0 = ctx.globalAlpha, L = lightVec(x, y, w, h);
   if (RARITY_ORDER[sk.r] > 0) {
-    const strength = sk.blue100 ? .98 : sk.r === 'x' ? .9 : sk.r === 'r' ? .32 : sk.r === 'e' ? .48 : .68;
+    const strength = (sk.blue100 ? .98 : sk.r === 'x' ? .9 : sk.r === 'r' ? .32 : sk.r === 'e' ? .48 : .68) * .62;
     const pulse = sk.r === 'l' || sk.r === 'x' ? .78 + Math.sin(NOW / 220 + x * .03) * .22 : 1;
     const radius = Math.max(w, h) * (sk.blue100 ? 4.5 : sk.r === 'x' ? 2 : sk.id === 'galaxy' ? .9 : sk.r === 'l' ? 1.45 : sk.r === 'e' ? 1.25 : 1.05);
     ctx.save();
@@ -2006,11 +2012,20 @@ function drawHat(id, x, y, w) {
   }
   ctx.lineWidth = 1;
 }
-function drawPlayer(x, y, w, h, face, skinId, hatId) {
+function drawPlayer(x, y, w, h, face, skinId, hatId, airMotion) {
+  ctx.save();
+  if (airMotion != null) {
+    const stretch = Math.min(.18, Math.abs(airMotion) * .018);
+    const wobble = Math.sin(NOW / 48) * Math.min(.025, stretch * .2);
+    ctx.translate(x + w / 2, y + h / 2);
+    ctx.scale(1 - stretch * .48 + wobble, 1 + stretch - wobble);
+    x = -w / 2; y = -h / 2;
+  }
   drawBlock(x, y, w, h, getSkin(skinId), 9);
   ctx.fillStyle = '#fff'; ctx.fillRect(x + (face > 0 ? .53 : .14) * w, y + h * .24, w * .32, w * .32);
   ctx.fillStyle = '#111'; ctx.fillRect(x + (face > 0 ? .68 : .21) * w, y + h * .24 + w * .1, w * .14, w * .14);
   if (hatId) drawHat(hatId, x, y, w);
+  ctx.restore();
 }
 
 // ---------- Lobby i sklep ----------
@@ -2339,9 +2354,25 @@ function draw(t) {
 
   const mySkin = getSkin(save.skin);
   for (const tr of trail) {
-    if (mySkin.id === 'printstream') {
+    if (tr.type === 'howl-lava') {
+      const age = Math.max(0, NOW - tr.born), fall = age * .045, size = Math.max(1.2, p.w * (.045 + tr.a * .045));
+      const dropX = tr.x + Math.sin(age / 95 + tr.y) * p.w * .08;
+      const dropY = tr.y + fall;
       ctx.save();
-      ctx.globalAlpha = tr.a * .88;
+      ctx.globalAlpha = tr.a * Math.max(0, 1 - age / 1500);
+      ctx.translate(dropX, dropY); ctx.rotate(Math.sin(age / 120) * .16);
+      ctx.shadowColor = '#ff4a0a'; ctx.shadowBlur = 4;
+      const lava = ctx.createLinearGradient(0, -size * 1.8, 0, size * 1.8);
+      lava.addColorStop(0, '#fff3a0'); lava.addColorStop(.35, '#ffb52e'); lava.addColorStop(1, '#e32b0b');
+      ctx.fillStyle = lava; ctx.beginPath();
+      ctx.moveTo(0, -size * 1.8); ctx.quadraticCurveTo(size * 1.15, -size * .25, size * .72, size * .78);
+      ctx.quadraticCurveTo(0, size * 1.65, -size * .72, size * .78); ctx.quadraticCurveTo(-size * 1.15, -size * .25, 0, -size * 1.8);
+      ctx.fill(); ctx.restore();
+      continue;
+    }
+    if (tr.type === 'printstream') {
+      ctx.save();
+      ctx.globalAlpha = .9;
       const direction = tr.face || face, edge = tr.x + (direction > 0 ? 0 : p.w);
       const length = p.w * (.8 + tr.a * 2.5);
       const endX = edge - direction * length, lineWidth = Math.max(1.2, p.w * .11);
@@ -2371,7 +2402,7 @@ function draw(t) {
   }
   ctx.globalAlpha = 1;
   if (invul > 0 && Math.floor(NOW / 80) % 2) ctx.globalAlpha = .45;
-  drawPlayer(p.x, p.y, p.w, p.h, face, save.skin, save.hat);
+  drawPlayer(p.x, p.y, p.w, p.h, face, save.skin, save.hat, p.onGround ? null : p.vy);
   ctx.globalAlpha = 1;
   ctx.restore();
 
