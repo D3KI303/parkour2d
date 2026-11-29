@@ -34,8 +34,6 @@
 <div id="sync" hidden>
   <div class="card">
     <h2>Konto i przenoszenie postępu</h2>
-    <p><b>Nazwa gracza</b> (widoczna w rankingu)</p>
-    <div class="row"><input id="sname" maxlength="16" placeholder="Twoja nazwa"><button id="snamesave">Zapisz nazwę</button></div>
     <p><b>Kod</b></p>
     <div class="row"><input id="skod" placeholder="Wpisz kod"><button id="skodgo">Użyj kodu</button></div>
     <p id="sstat"></p>
@@ -97,8 +95,7 @@ const dys = [-60,-45,50,-70,-40,55,-65,35,-80,-30,60,-50,40,-60,-35,70,-55,45];
 const gaps = [120,130,110,140,125,115,135,120];
 let done = LEVELS.map(() => false);
 let playTime = 0, testOn = false, realSnap = null;
-let lbCol = null, lbDoc = null, myUid = null, lbTimer = 0;
-let save = { coins: 0, skins: ['red'], hats: [], skin: 'red', hat: null, name: '', usedCodes: [], infinityBest: 0, statTrak: {} };
+let save = { coins: 0, skins: ['red'], hats: [], skin: 'red', hat: null, usedCodes: [], infinityBest: 0, statTrak: {} };
 try {
   const d = JSON.parse(localStorage.getItem('pk_done'));
   if (Array.isArray(d)) d.forEach((v, i) => { if (i < done.length) done[i] = !!v; });
@@ -107,6 +104,7 @@ try {
   if (sv && typeof sv === 'object') save = { ...save, ...sv };
 } catch (e) {}
 if (!Array.isArray(save.usedCodes)) save.usedCodes = [];
+delete save.name;
 delete save.knives;
 delete save.knife;
 save.infinityBest = Math.max(0, Math.floor(Number(save.infinityBest) || 0));
@@ -118,7 +116,7 @@ function localWrite() {
     if (testOn) localStorage.setItem('pk_test', '1'); else localStorage.removeItem('pk_test');
   } catch (e) {}
 }
-function persist() { if (testOn) return; save.ts = Date.now(); localWrite(); pushCloud(); pushLb(); }
+function persist() { if (testOn) return; save.ts = Date.now(); localWrite(); pushCloud(); }
 
 let platforms = [], spikes = [], saws = [], goal = null, WORLD_W = 1400, groundEnd = 9999, th = THEMES[0];
 let START = { x: 80, y: FLOOR - 42 }, cp = { ...START }, lv = -1;
@@ -300,10 +298,10 @@ let cloudDoc = null, cloudTimer = 0, cloudStatus = 'Konto Claude: łączenie…'
 const BLUE_PATTERN_ID = 'ch:10000';
 const REDEEMABLE_CODES = ['secret', 'miki', 'yshud', 'html'];
 function setStatus() { sstat.textContent = cloudStatus; }
-function openSync(focusName) {
+function openSync() {
   for (const k in keys) keys[k] = false;
-  scode.value = ''; smsg.textContent = ''; setStatus(); document.getElementById('sname').value = realSave().name || '';
-  syncEl.hidden = false; if (focusName === true) document.getElementById('sname').focus();
+  scode.value = ''; smsg.textContent = ''; setStatus();
+  syncEl.hidden = false;
 }
 function closeSync() { syncEl.hidden = true; }
 const okSkin = id => typeof id === 'string' && (SKINS.some(k => k.id === id) || (/^ch:\d{1,5}$/.test(id) && ((Number(id.slice(3)) >= 1 && Number(id.slice(3)) <= 999) || id === BLUE_PATTERN_ID)));
@@ -318,7 +316,7 @@ function normalizeStatTrak(data) {
 }
 function pack() {
   const S = realSave();
-  return { v: 1, ts: S.ts || 0, coins: S.coins, skins: S.skins, hats: S.hats, skin: S.skin, hat: S.hat, name: S.name || '', usedCodes: S.usedCodes || [], infinityBest: S.infinityBest || 0, statTrak: S.statTrak || {}, time: Math.floor(playTime), done: realDone() };
+  return { v: 1, ts: S.ts || 0, coins: S.coins, skins: S.skins, hats: S.hats, skin: S.skin, hat: S.hat, usedCodes: S.usedCodes || [], infinityBest: S.infinityBest || 0, statTrak: S.statTrak || {}, time: Math.floor(playTime), done: realDone() };
 }
 // nowszy zapis wygrywa (monety, wybrany wygląd); zdobyte przedmioty i ukończone poziomy sumują się
 function mergeData(r) {
@@ -329,10 +327,9 @@ function mergeData(r) {
   const statTrak = normalizeStatTrak(save.statTrak), remoteStatTrak = normalizeStatTrak(r.statTrak);
   Object.entries(remoteStatTrak).forEach(([id, count]) => { statTrak[id] = Math.max(statTrak[id] || 0, count); });
   const newer = (r.ts || 0) > (save.ts || 0), base = newer ? r : save;
-  const rn = r.name ? String(r.name).slice(0, 16) : '', nm = newer && rn ? rn : (save.name || rn);
   save = { coins: Math.max(0, Math.floor(Number(base.coins) || 0)), skins, hats,
     skin: skins.includes(base.skin) ? base.skin : 'red', hat: hats.includes(base.hat) ? base.hat : null,
-    name: nm, usedCodes, statTrak, infinityBest: Math.max(0, Math.floor(Number(save.infinityBest) || 0), Math.floor(Number(r.infinityBest) || 0)),
+    usedCodes, statTrak, infinityBest: Math.max(0, Math.floor(Number(save.infinityBest) || 0), Math.floor(Number(r.infinityBest) || 0)),
     ts: Math.max(save.ts || 0, r.ts || 0) };
   playTime = Math.max(playTime, Number(r.time) || 0);
   if (Array.isArray(r.done)) r.done.forEach((v, i) => { if (v === true && i < done.length) done[i] = true; });
@@ -402,8 +399,7 @@ function pullCloud() {
     const sn = await ref.get();
     if (sn.exists) { mergeData(sn.data()); localWrite(); }
     cloudDoc = ref; cloudStatus = 'Połączono z kontem Claude: postęp synchronizuje się automatycznie';
-    lbCol = db.collection('leaderboard'); lbDoc = lbCol.doc(uid); myUid = uid;
-    setStatus(); pushCloud(); pushLb();
+    setStatus(); pushCloud();
   } catch (e) { cloudStatus = 'Konto Claude niedostępne w tym widoku. Użyj kodu przenoszenia poniżej.'; setStatus(); }
 })();
 document.addEventListener('visibilitychange', () => { Music.pause(document.hidden); if (!document.hidden) pullCloud(); });
@@ -427,16 +423,8 @@ document.getElementById('sload').addEventListener('click', () => {
   } catch (e) { smsg.textContent = 'Nieprawidłowy kod. Skopiuj go w całości.'; }
 });
 
-// ---------- Nazwa gracza, kody, ranking ----------
-const snameEl = document.getElementById('sname'), skodEl = document.getElementById('skod');
-const cleanName = t => t.replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 16);
-function saveName() {
-  const n = cleanName(snameEl.value);
-  if (n.length < 2) { smsg.textContent = 'Nazwa musi mieć co najmniej 2 znaki (litery, cyfry, spacja, _ lub -).'; return; }
-  save.name = n; if (testOn) realSnap.save.name = n;
-  realSave().ts = Date.now(); localWrite(); pushCloud(); pushLb();
-  smsg.textContent = 'Zapisano nazwę: ' + n;
-}
+// ---------- Kody ----------
+const skodEl = document.getElementById('skod');
 function enableTest() {
   if (testOn) return;
   realSnap = { save: JSON.parse(JSON.stringify(save)), done: done.slice() };
@@ -486,117 +474,13 @@ function redeem(c) {
   }
   return f();
 }
-document.getElementById('snamesave').addEventListener('click', saveName);
-snameEl.addEventListener('keydown', e => { if (e.key === 'Enter') saveName(); });
 document.getElementById('skodgo').addEventListener('click', () => { smsg.textContent = redeem(skodEl.value); skodEl.value = ''; });
 skodEl.addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('skodgo').click(); });
 
-function invValue(S) {
-  const V = { c: 10, r: 30, e: 100, l: 300 };
-  const sv = S.skins.filter(id => id !== 'red').reduce((a, id) => a + (V[getSkin(id).r] || 0), 0);
-  return sv + S.hats.reduce((a, id) => a + (V[(HATS.find(h => h.id === id) || {}).r] || 0), 0);
-}
-function pushLb() {
-  if (!lbDoc) return;
-  clearTimeout(lbTimer);
-  lbTimer = setTimeout(() => {
-    const S = realSave();
-    if (testOn || !S.name) return;
-    lbDoc.set({
-      name: S.name, coins: S.coins, time: Math.floor(playTime), value: invValue(S),
-      infinityBest: Math.floor(S.infinityBest || 0),
-      inventory: publicInventory(S), ts: Date.now()
-    }).catch(() => {});
-  }, 1500);
-}
-function publicInventory(S) {
-  const validSkin = id => SKINS.some(k => k.id === id) || (typeof id === 'string' && /^ch:(?:[1-9]\d{0,3}|10000)$/.test(id));
-  const skins = [...new Set((Array.isArray(S.skins) ? S.skins : []).filter(validSkin))].slice(0, 500);
-  const hats = [...new Set((Array.isArray(S.hats) ? S.hats : []).filter(id => HATS.some(h => h.id === id)))].slice(0, 100);
-  return {
-    skin: validSkin(S.skin) ? S.skin : 'red',
-    hat: HATS.some(h => h.id === S.hat) ? S.hat : null,
-    skins, hats
-  };
-}
-let rankTab = 0, rankRows = null, rankMsg = '', rankInventoryTarget = null;
-const RANKS = [['Czas gry', 'time'], ['Monety', 'coins'], ['Ekwipunek', 'value'], ['Infinity', 'infinityBest']];
-const selfRow = () => { const S = realSave(); return { uid: myUid || 'me', name: S.name || 'Ty (ustaw nazwę)', coins: S.coins, time: Math.floor(playTime), value: invValue(S), infinityBest: S.infinityBest || 0, inventory: publicInventory(S) }; };
-function fetchRank() {
-  rankRows = null; rankMsg = 'Ładowanie…';
-  if (!lbCol) { rankRows = []; rankMsg = 'Ranking globalny działa po zalogowaniu na koncie Claude. Widzisz tylko siebie.'; return; }
-  const q = lbCol.limit ? lbCol.limit(300) : lbCol;
-  q.get().then(sn => { rankRows = sn.docs.map(d => ({ ...d.data(), uid: d.id })); rankMsg = ''; })
-    .catch(() => { rankRows = []; rankMsg = 'Nie udało się pobrać rankingu.'; });
-}
-function openRank() { load(-3); fetchRank(); }
 function fmtTime(sec) { sec = Math.floor(sec); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60; return h ? h + ' h ' + m + ' min' : m ? m + ' min ' + s + ' s' : s + ' s'; }
-function openInventory(r) {
-  rankInventoryTarget = {
-    name: String(r.name || 'Gracz').slice(0, 24),
-    inventory: publicInventory(r.inventory || {})
-  };
-  load(-4);
-}
-function rankRow(r, rank, y, key, me) {
-  const width = Math.min(600, viewW - 24), px = viewW / 2 - width / 2;
-  const buttonWidth = Math.min(82, Math.max(64, width * .23));
-  if (me) { ctx.fillStyle = 'rgba(255,213,79,.2)'; ctx.fillRect(px + 6, y - 21, width - 12, 28); }
-  ctx.textAlign = 'center'; ctx.font = 'bold 16px system-ui, sans-serif';
-  ctx.fillStyle = ['#ffd54f', '#cfd8dc', '#cd7f32'][rank] || '#9aa4b0'; ctx.fillText('#' + (rank + 1), px + 30, y);
-  ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.fillText(String(r.name || 'Gracz').slice(0, 24) + (me && r.name && !r.name.startsWith('Ty') ? ' (Ty)' : ''), px + 64, y);
-  ctx.textAlign = 'right';
-  ctx.fillText(key === 'time' || key === 'infinityBest' ? fmtTime(r[key] || 0) : key === 'coins' ? String(r.coins || 0) : (r.value || 0) + ' pkt', px + width - buttonWidth - 18, y);
-  btn(px + width - buttonWidth - 8, y - 18, buttonWidth, 24, 'Ekwipunek', () => openInventory(r), '#3a3f5a', 9);
-}
-function drawRank() {
-  title('RANKING', 62, 44);
-  btn(20, 20, 110, 36, '← Lobby', () => load(-1));
-  const tabGap = 6, tabW = Math.min(140, (viewW - 24 - (RANKS.length - 1) * tabGap) / RANKS.length), tabX = (viewW - (RANKS.length * tabW + (RANKS.length - 1) * tabGap)) / 2;
-  RANKS.forEach(([lab], i) => btn(tabX + i * (tabW + tabGap), 80, tabW, 36, lab === 'Infinity' ? 'Przetrwanie' : lab, () => { rankTab = i; }, rankTab === i ? '#2e6b8a' : '#3a3f5a', Math.min(14, Math.max(9, tabW * .1))));
-  const key = RANKS[rankTab][1];
-  const rows = (rankRows || []).filter(r => r.uid !== myUid).concat([selfRow()]).sort((a, b) => (b[key] || 0) - (a[key] || 0));
-  const rankWidth = Math.min(600, viewW - 24), px = viewW / 2 - rankWidth / 2;
-  ctx.fillStyle = 'rgba(20,24,40,.78)'; ctx.fillRect(px, 130, rankWidth, 372);
-  rows.slice(0, 10).forEach((r, i) => rankRow(r, i, 158 + i * 32, key, r.uid === myUid || r.uid === 'me'));
-  const mine = rows.findIndex(r => r.uid === myUid || r.uid === 'me');
-  if (mine >= 10) rankRow(rows[mine], mine, 158 + 10 * 32 + 14, key, true);
-  ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '14px system-ui, sans-serif'; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4;
-  ctx.fillText(rankMsg || (rankTab === 3 ? 'Najdłuższe przeżycie w trybie Infinity · kliknij Ekwipunek, aby zobaczyć przedmioty gracza' : rows.length + ' graczy · kliknij Ekwipunek, aby zobaczyć przedmioty gracza'), viewW / 2, 534); ctx.shadowBlur = 0;
-}
-function drawInventory() {
-  const target = rankInventoryTarget || { name: 'Gracz', inventory: { skins: [], hats: [] } };
-  const inv = target.inventory, skins = inv.skins || [], hats = inv.hats || [];
-  title('EKWIPUNEK · ' + target.name, 62, Math.min(28, Math.max(14, viewW / (target.name.length * .62 + 14))));
-  btn(20, 20, 110, 36, '← Ranking', () => load(-3));
-  const equippedSkin = getSkin(inv.skin);
-  drawPlayer(viewW / 2 - 14, 105, 28, 42, 1, equippedSkin.id, inv.hat);
-  ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '14px system-ui, sans-serif';
-  ctx.fillText('Założone: ' + equippedSkin.n + (inv.hat ? ' · ' + (HATS.find(h => h.id === inv.hat) || {}).n : ''), viewW / 2, 168);
-  ctx.fillText('Skórki (' + skins.length + ') · Czapki (' + hats.length + ')', viewW / 2, 198);
-  const items = [
-    ...skins.map(id => ({ type: 'skin', id, item: getSkin(id) })),
-    ...hats.map(id => ({ type: 'hat', id, item: HATS.find(h => h.id === id) })).filter(x => x.item)
-  ];
-  const tile = 42, gap = 6, cols = Math.max(4, Math.floor((viewW - 48 + gap) / (tile + gap)));
-  const startX = (viewW - (Math.min(cols, items.length || 1) * (tile + gap) - gap)) / 2;
-  items.slice(0, 90).forEach((entry, i) => {
-    const x = startX + (i % cols) * (tile + gap), y = 220 + Math.floor(i / cols) * (tile + gap);
-    ctx.fillStyle = 'rgba(20,24,40,.7)'; ctx.fillRect(x, y, tile, tile);
-    if (entry.type === 'skin') drawBlock(x + 10, y + 9, 22, 24, entry.item, 3);
-    else { drawBlock(x + 10, y + 18, 22, 18, { t: 's', c1: '#8d99a6' }, 3); drawHat(entry.id, x + 10, y + 18, 22); }
-    ctx.lineWidth = 2; ctx.strokeStyle = entry.id === inv.skin || entry.id === inv.hat ? '#ffd54f' : (R[entry.item.r] || R.c)[1];
-    ctx.strokeRect(x, y, tile, tile); ctx.lineWidth = 1;
-  });
-  if (items.length > 90) {
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '13px system-ui, sans-serif';
-    ctx.fillText('Pokazano 90 z ' + items.length + ' przedmiotów', viewW / 2, 548);
-  }
-}
 setTimeout(() => { try { if (localStorage.getItem('pk_test') === '1') enableTest(); } catch (e) {} }, 0);
-setTimeout(() => { if (!realSave().name && lv === -1 && syncEl.hidden) openSync(true); }, 2500);
 let tickN = 0;
-setInterval(() => { if (document.hidden) return; tickN++; localWrite(); if (tickN % 2 === 0) { pushLb(); if (cloudDoc && !testOn) pushCloud(); } }, 30000);
+setInterval(() => { if (document.hidden) return; tickN++; localWrite(); if (tickN % 2 === 0 && cloudDoc && !testOn) pushCloud(); }, 30000);
 
 // ---------- Mysz (lobby i sklep) ----------
 let cards = [], hover = -1, reveal = null;
@@ -1492,10 +1376,9 @@ function drawLobby() {
     ctx.restore();
   });
   btn(viewW / 2 - 120, 440, 240, 40, '∞  Infinity · 3 życia', startInfinity, '#b53a32', 17);
-  const bx = (viewW - 3 * 200 - 2 * 14) / 2;
-  btn(bx, 490, 200, 50, 'Sklep', () => load(-2), '#b8741a');
-  btn(bx + 214, 490, 200, 50, 'Ranking', openRank, '#7b4ab8');
-  btn(bx + 428, 490, 200, 50, 'Konto / telefon', openSync, '#2e6b8a', 16);
+  const actionW = Math.min(240, (viewW - 46) / 2), bx = (viewW - actionW * 2 - 14) / 2;
+  btn(bx, 490, actionW, 50, 'Sklep', () => load(-2), '#b8741a');
+  btn(bx + actionW + 14, 490, actionW, 50, 'Konto / telefon', openSync, '#2e6b8a', 16);
 }
 function crateArt(kind, x, y, w, col, hv) {
   ctx.save(); ctx.translate(0, hv ? -6 : 0);
@@ -1706,7 +1589,7 @@ function draw(t) {
   drawOverlay(t);
   // Lobby i sklep (mysz)
   cards = [];
-  if (lv === -1) drawLobby(); else if (lv === -2) drawShop(); else if (lv === -3) drawRank(); else if (lv === -4) drawInventory();
+  if (lv === -1) drawLobby(); else if (lv === -2) drawShop();
   if (lv < 0 && reveal) drawReveal(t);
 
   // HUD
