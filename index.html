@@ -121,13 +121,14 @@ function resize() {
   s = cv.height / WORLD_H; viewW = cv.width / s;
 }
 addEventListener('resize', resize); resize();
-let preferences = { textures: true, phone: 'auto' };
+let preferences = { textures: true, jelly: true, phone: 'auto' };
 try {
   const savedPreferences = JSON.parse(localStorage.getItem('pk_preferences'));
   if (savedPreferences && typeof savedPreferences === 'object') preferences = { ...preferences, ...savedPreferences };
 } catch (e) {}
 if (!['auto', 'on', 'off'].includes(preferences.phone)) preferences.phone = 'auto';
 preferences.textures = preferences.textures !== false;
+preferences.jelly = preferences.jelly !== false;
 function phoneMode() {
   return preferences.phone === 'on' ||
     (preferences.phone === 'auto' && (innerWidth <= 640 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)));
@@ -1212,6 +1213,10 @@ function terrainTexture(x, y, w, h, type) {
   if (!preferences.textures) return;
   ctx.save();
   ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  const shade = ctx.createLinearGradient(0, y, 0, y + h);
+  shade.addColorStop(0, type === 'ground' ? 'rgba(255,221,158,.08)' : 'rgba(255,226,176,.14)');
+  shade.addColorStop(1, 'rgba(25,13,8,.12)');
+  ctx.fillStyle = shade; ctx.fillRect(x, y, w, h);
   const cell = type === 'ground' ? 24 : 20;
   for (let tx = Math.floor(x / cell) * cell; tx < x + w; tx += cell) {
     for (let ty = Math.floor(y / cell) * cell; ty < y + h; ty += cell) {
@@ -1220,11 +1225,17 @@ function terrainTexture(x, y, w, h, type) {
       ctx.fillStyle = rnd1(seed + 3) > .5 ? 'rgba(255,221,158,.20)' : 'rgba(35,21,12,.18)';
       ctx.fillRect(tx + rx * (cell - rw), ty + ry * Math.max(1, Math.min(cell - 3, h - 2)), rw, type === 'ground' ? 2 : 1);
       if (type === 'ground' && rnd1(seed + 4) > .35) {
+        const px = tx + 3 + rnd1(seed + 5) * (cell - 8), py = ty + 4 + ry * Math.max(1, Math.min(cell - 8, h - 6));
         ctx.fillStyle = 'rgba(34,75,38,.22)';
         ctx.fillRect(tx + rnd1(seed + 5) * (cell - 2), y + 1 + rnd1(seed + 6) * 4, 2, 1 + rnd1(seed + 7) * 3);
+        ctx.fillStyle = 'rgba(15,10,8,.20)'; ctx.beginPath(); ctx.ellipse(px + 2, py + 2, 3 + rnd1(seed + 8) * 3, 1.2, -.15, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,218,156,.22)'; ctx.beginPath(); ctx.ellipse(px, py, 2 + rnd1(seed + 9) * 2, .8, -.15, Math.PI, Math.PI * 2); ctx.fill();
       } else if (type === 'platform' && h > 10 && rnd1(seed + 4) > .45) {
-        ctx.strokeStyle = 'rgba(61,35,18,.24)'; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(tx + rx * cell, ty + 5 + ry * 5); ctx.lineTo(tx + rx * cell + 4 + rnd1(seed + 5) * 7, ty + 5 + ry * 5); ctx.stroke();
+        const grainX = tx + rx * cell, grainY = ty + 4 + ry * 5;
+        ctx.strokeStyle = 'rgba(61,35,18,.25)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(grainX, grainY); ctx.lineTo(grainX + 4 + rnd1(seed + 5) * 7, grainY); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,221,158,.18)';
+        ctx.beginPath(); ctx.moveTo(grainX + 2, grainY + 2); ctx.lineTo(grainX + 5 + rnd1(seed + 6) * 6, grainY + 2); ctx.stroke();
       }
     }
   }
@@ -2029,6 +2040,7 @@ function ultraJellyUnlocked() {
   return save.usedCodes.includes('invincible') || save.usedCodes.includes('galaretka');
 }
 function drawPlayer(x, y, w, h, face, skinId, hatId, airMotion, impact = 0, ultraJelly = false) {
+  if (!preferences.jelly) { airMotion = null; impact = 0; ultraJelly = false; }
   ctx.save();
   if (airMotion != null || impact > 0) {
     const power = ultraJelly ? 2.5 : 1;
@@ -2128,7 +2140,7 @@ function drawSettings() {
   const cardW = Math.min(480, viewW - 32), x = (viewW - cardW) / 2;
   title('USTAWIENIA', 100, 34);
   btn(20, 20, 110, 36, '← Lobby', () => load(-1));
-  box(x, 122, cardW, 430, '#252b40', '#39435e', '#171b2b', 12);
+  box(x, 122, cardW, 448, '#252b40', '#39435e', '#171b2b', 12);
   ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = 'bold 17px system-ui, sans-serif';
   ctx.fillText('Jakość tekstur', viewW / 2, 169);
   const textureLabel = viewW < 260
@@ -2139,22 +2151,34 @@ function drawSettings() {
     () => { preferences.textures = !preferences.textures; savePreferences(); }, preferences.textures ? '#2e6b8a' : '#3a3f5a', 13);
   ctx.font = '13px system-ui, sans-serif'; ctx.fillStyle = '#c9d2e3';
   ctx.fillText('Wysoka jakość dodaje detale ziemi i platform.', viewW / 2, 254, cardW - 24);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 16px system-ui, sans-serif';
+  ctx.fillText('Animacja galaretki', viewW / 2, 285);
+  const jellyW = Math.min(300, cardW - 28);
+  btn(viewW / 2 - jellyW / 2, 296, jellyW, 40,
+    preferences.jelly ? 'Galaretka: Włączona' : 'Galaretka: Wyłączona',
+    () => { preferences.jelly = !preferences.jelly; savePreferences(); },
+    preferences.jelly ? '#2e6b8a' : '#3a3f5a', 13);
+  ctx.fillStyle = '#c9d2e3'; ctx.font = '12px system-ui, sans-serif';
+  ctx.fillText('Wyłącza też ultra galaretkę z kodu.', viewW / 2, 354, cardW - 24);
   ctx.fillStyle = '#fff'; ctx.font = 'bold 17px system-ui, sans-serif';
-  ctx.fillText('Tryb telefonu', viewW / 2, 307);
+  ctx.fillText('Tryb telefonu', viewW / 2, 382);
   const options = viewW < 260
     ? [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']]
     : [['auto', 'Auto'], ['on', 'Włączony'], ['off', 'Wyłączony']], gap = 6;
   const optionW = Math.min(132, (cardW - 32 - gap * 2) / 3), startX = (viewW - (optionW * 3 + gap * 2)) / 2;
-  options.forEach(([value, label], i) => btn(startX + i * (optionW + gap), 325, optionW, 42, label,
+  options.forEach(([value, label], i) => btn(startX + i * (optionW + gap), 400, optionW, 42, label,
     () => { preferences.phone = value; savePreferences(); }, preferences.phone === value ? '#2e6b8a' : '#3a3f5a', 12));
   ctx.fillStyle = '#c9d2e3'; ctx.font = '13px system-ui, sans-serif';
-  ctx.fillText('Dopasowuje lobby i duże przyciski dotykowe.', viewW / 2, 396, cardW - 24);
-  ctx.fillText('W grze: ◀ ▶ ruch · SKOK · DASH · ↓ spadek', viewW / 2, 420, cardW - 24);
-  ctx.fillText('Ustawienia zapisują się na tym urządzeniu.', viewW / 2, 470, cardW - 24);
+  ctx.fillText('Dopasowuje lobby i duże przyciski dotykowe.', viewW / 2, 470, cardW - 24);
+  ctx.fillText('W grze: ◀ ▶ ruch · SKOK · DASH · ↓ spadek', viewW / 2, 490, cardW - 24);
+  ctx.fillText('Ustawienia zapisują się na tym urządzeniu.', viewW / 2, 510, cardW - 24);
   const spotifyW = Math.min(300, cardW - 28);
-  btn(viewW / 2 - spotifyW / 2, 490, spotifyW, 40,
-    SpotifyLink.connected ? 'Galaxy · Spotify połączono' : 'Spotify dla Galaxy (opcjonalne)',
-    SpotifyLink.open, '#1db954', viewW < 260 ? 13 : 15);
+  const narrowSpotify = viewW < 330;
+  btn(viewW / 2 - spotifyW / 2, 522, spotifyW, 40,
+    narrowSpotify
+      ? (SpotifyLink.connected ? 'Galaxy · połączono' : 'Spotify · Galaxy')
+      : (SpotifyLink.connected ? 'Galaxy · Spotify połączono' : 'Spotify dla Galaxy (opcjonalne)'),
+    SpotifyLink.open, '#1db954', narrowSpotify ? 13 : 15);
 }
 function crateArt(kind, x, y, w, col, hv) {
   ctx.save(); ctx.translate(0, hv ? -6 : 0);
