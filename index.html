@@ -205,11 +205,21 @@ let infinity = { random: Math.random, elapsed: 0, lives: 3, lavaX: -260, gameOve
 let spotifyGameTrackId = '', spotifyGameStartedAt = 0, spotifyModeMusic = () => {}, spotifyModeActive = false;
 const SPOTIFY_GAME_BPM = 120;
 let spotifyRun = { trackId: '', beatOffset: 0, nextBeat: 0, nextX: 530, lastY: 440, platformCount: 1 };
+const GENERATED_PLATFORMS_AHEAD = 2;
+function countPlatformsAhead() {
+  let count = 0;
+  for (const pl of platforms) {
+    if (pl.x < p.x + p.w) continue;
+    count++;
+    if (count >= GENERATED_PLATFORMS_AHEAD) return count;
+  }
+  return count;
+}
 
 function addInfinityPlatforms() {
-  const end = p.x + viewW + 1000;
+  let platformsAhead = countPlatformsAhead();
   let generated = false;
-  while (infinity.nextX < end) {
+  while (platformsAhead < GENERATED_PLATFORMS_AHEAD) {
     generated = true;
     const r = infinity.random, index = infinity.platformCount++;
     const width = 105 + Math.floor(r() * 55);
@@ -223,6 +233,7 @@ function addInfinityPlatforms() {
     }
     infinity.lastY = y;
     infinity.nextX += width + 100 + Math.floor(r() * 61);
+    platformsAhead++;
   }
   if (generated) {
     const cutoff = cam - 1000;
@@ -239,10 +250,10 @@ function addSpotifyPlatforms() {
     spotifyRun.beatOffset = spotifyRun.nextBeat - beat.beatIndex;
   }
   const currentBeat = Math.max(0, beat.beatIndex + spotifyRun.beatOffset);
-  const end = p.x + viewW + 900;
   const seed = strHash(spotifyGameTrackId) % 1000000;
   let generated = false;
-  while (spotifyRun.nextBeat <= currentBeat + 8 && spotifyRun.nextX < end) {
+  let platformsAhead = countPlatformsAhead();
+  while (platformsAhead < GENERATED_PLATFORMS_AHEAD && spotifyRun.nextBeat <= currentBeat + 8) {
     const beatIndex = spotifyRun.nextBeat++;
     if (beatIndex % 2 !== 0) continue;
     generated = true;
@@ -256,6 +267,7 @@ function addSpotifyPlatforms() {
     spotifyRun.lastY = y;
     spotifyRun.nextX += SPEED * 60;
     spotifyRun.platformCount++;
+    platformsAhead++;
   }
   if (generated) {
     const cutoff = cam - 1000;
@@ -315,6 +327,7 @@ function load(i, sx) {
     platforms = [{ x: 300, y: 440, w: 130, h: 16, cp: true }]; spikes = []; saws = []; goal = null;
     WORLD_W = Number.MAX_SAFE_INTEGER; groundEnd = 270; th = THEMES[5];
     START = { x: 60, y: FLOOR - 42 };
+    p.x = START.x; p.y = START.y; p.vy = 0;
     addSpotifyPlatforms();
   } else if (i < 0) {
     platforms = []; spikes = []; saws = []; goal = null; WORLD_W = 1400; groundEnd = WORLD_W + 300; th = THEMES[0];
@@ -1670,6 +1683,20 @@ function saturnRing(x, y, w, h, t, front) {
   ctx.restore();
 }
 let galaxyTextureCache = null;
+let galaxyTrailCache = null;
+function galaxyTrailTexture(w, h) {
+  if (!galaxyTrailCache || galaxyTrailCache.width !== Math.ceil(w) || galaxyTrailCache.height !== Math.ceil(h)) {
+    const surface = document.createElement('canvas');
+    surface.width = Math.ceil(w); surface.height = Math.ceil(h);
+    const textureCtx = surface.getContext('2d');
+    const gradient = textureCtx.createLinearGradient(0, 0, surface.width, surface.height);
+    gradient.addColorStop(0, '#7b2ff7'); gradient.addColorStop(1, '#16e0ff');
+    textureCtx.fillStyle = gradient; textureCtx.fillRect(0, 0, surface.width, surface.height);
+    textureCtx.strokeStyle = 'rgba(255,255,255,.28)'; textureCtx.strokeRect(.5, .5, surface.width - 1, surface.height - 1);
+    galaxyTrailCache = surface;
+  }
+  return galaxyTrailCache;
+}
 function galaxyTexture(x, y, w, h, t) {
   if (!galaxyTextureCache) {
     const surface = document.createElement('canvas'), size = 128, textureCtx = surface.getContext('2d');
@@ -1712,7 +1739,7 @@ function drawBlock(x, y, w, h, sk, d) {
   if (RARITY_ORDER[sk.r] > 0) {
     const strength = sk.blue100 ? .98 : sk.r === 'x' ? .9 : sk.r === 'r' ? .32 : sk.r === 'e' ? .48 : .68;
     const pulse = sk.r === 'l' || sk.r === 'x' ? .78 + Math.sin(NOW / 220 + x * .03) * .22 : 1;
-    const radius = Math.max(w, h) * (sk.blue100 ? 4.5 : sk.r === 'x' ? 2 : sk.r === 'l' ? 1.45 : sk.r === 'e' ? 1.25 : 1.05);
+    const radius = Math.max(w, h) * (sk.blue100 ? 4.5 : sk.r === 'x' ? 2 : sk.id === 'galaxy' ? .9 : sk.r === 'l' ? 1.45 : sk.r === 'e' ? 1.25 : 1.05);
     ctx.save();
     const glow = ctx.createRadialGradient(x + w / 2, y + h / 2, 0, x + w / 2, y + h / 2, radius);
     glow.addColorStop(0, colorAlpha(sk.c1, strength * pulse));
@@ -2128,9 +2155,12 @@ function draw(t) {
 
   const mySkin = getSkin(save.skin);
   for (const tr of trail) {
-    ctx.globalAlpha = tr.a * .7; drawBlock(tr.x, tr.y, p.w, p.h, mySkin, 0);
+    ctx.globalAlpha = tr.a * .7;
+    if (mySkin.id === 'galaxy') ctx.drawImage(galaxyTrailTexture(p.w, p.h), tr.x, tr.y, p.w, p.h);
+    else drawBlock(tr.x, tr.y, p.w, p.h, mySkin, 0);
     if (tr.hue != null) {
-      ctx.save(); ctx.strokeStyle = 'hsl(' + tr.hue + ',100%,65%)'; ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 12;
+      ctx.save(); ctx.strokeStyle = 'hsl(' + tr.hue + ',100%,65%)';
+      ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = mySkin.id === 'galaxy' ? 0 : 12;
       ctx.lineWidth = 2; ctx.strokeRect(tr.x, tr.y, p.w, p.h); ctx.restore();
     }
   }
