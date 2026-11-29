@@ -1253,13 +1253,15 @@ function drawKnife(id, x, y, w, h, face, skinId) {
       ctx.moveTo(0, -1 + offset); ctx.lineTo(49, -6 + offset); ctx.lineTo(57, -2 + offset);
       ctx.lineTo(50, 1 + offset); ctx.lineTo(1, 2 + offset);
     } else if (id === 'karambit') {
-      ctx.moveTo(7, -2 + offset); ctx.quadraticCurveTo(19, -17 + offset, 34, -13 + offset);
-      ctx.quadraticCurveTo(49, -10 + offset, 50, -2 + offset); ctx.quadraticCurveTo(50, 5 + offset, 42, 4 + offset);
-      ctx.quadraticCurveTo(50, -1 + offset, 43, -6 + offset); ctx.quadraticCurveTo(28, -11 + offset, 9, 2 + offset);
+      ctx.moveTo(7, -2 + offset); ctx.quadraticCurveTo(21, -18 + offset, 39, -13 + offset);
+      ctx.quadraticCurveTo(54, -9 + offset, 54, -1 + offset); ctx.quadraticCurveTo(55, 7 + offset, 48, 9 + offset);
+      ctx.lineTo(39, 7 + offset); ctx.quadraticCurveTo(48, 4 + offset, 47, -1 + offset);
+      ctx.quadraticCurveTo(45, -8 + offset, 34, -8 + offset); ctx.quadraticCurveTo(21, -8 + offset, 9, 2 + offset);
     } else if (id === 'talon') {
-      ctx.moveTo(7, -2 + offset); ctx.quadraticCurveTo(23, -16 + offset, 48, -12 + offset);
-      ctx.quadraticCurveTo(63, -8 + offset, 64, 0 + offset); ctx.quadraticCurveTo(61, 7 + offset, 53, 2 + offset);
-      ctx.quadraticCurveTo(61, -4 + offset, 55, -7 + offset); ctx.quadraticCurveTo(34, -10 + offset, 9, 2 + offset);
+      ctx.moveTo(7, -2 + offset); ctx.quadraticCurveTo(23, -14 + offset, 49, -12 + offset);
+      ctx.quadraticCurveTo(64, -8 + offset, 65, -1 + offset); ctx.quadraticCurveTo(67, 5 + offset, 61, 8 + offset);
+      ctx.lineTo(53, 5 + offset); ctx.quadraticCurveTo(62, 2 + offset, 58, -4 + offset);
+      ctx.quadraticCurveTo(51, -9 + offset, 36, -8 + offset); ctx.quadraticCurveTo(21, -8 + offset, 9, 2 + offset);
     } else if (id === 'bowie') {
       ctx.moveTo(7, -3 + offset); ctx.lineTo(39, -10 + offset); ctx.lineTo(61, -5 + offset);
       ctx.lineTo(56, -1 + offset); ctx.lineTo(64, 0 + offset); ctx.lineTo(8, 3 + offset);
@@ -1350,7 +1352,7 @@ function drawKnife(id, x, y, w, h, face, skinId) {
     ctx.beginPath(); ctx.arc(8, -2, 2.3, 0, Math.PI * 2); ctx.fillStyle = '#bac4d2'; ctx.fill();
   } else {
     const spin = cycle < 850 ? (cycle / 850) * (cycle / 850) * (3 - 2 * cycle / 850) * Math.PI * 2 : Math.sin((cycle - 850) / 1650 * Math.PI * 2) * .035;
-    ctx.rotate(id === 'karambit' ? spin : Math.sin(t / 330) * .055);
+    ctx.rotate(id === 'karambit' ? spin : id === 'talon' ? Math.sin(t / 480) * .14 : Math.sin(t / 330) * .055);
     if (id === 'twin') {
       const sway = Math.sin(t / 190) * .12;
       [-3.5, 3.5].forEach((offset, i) => {
@@ -1370,9 +1372,9 @@ function drawKnife(id, x, y, w, h, face, skinId) {
     ctx.strokeStyle = 'rgba(255,255,255,.88)'; ctx.lineWidth = .9;
     ctx.beginPath();
     if (id === 'karambit') {
-      ctx.moveTo(12, -4); ctx.quadraticCurveTo(28, -15, 44, -10);
+      ctx.moveTo(12, -4); ctx.quadraticCurveTo(30, -17, 48, -9);
     } else if (id === 'talon') {
-      ctx.moveTo(12, -4); ctx.quadraticCurveTo(35, -14, 58, -8);
+      ctx.moveTo(12, -4); ctx.quadraticCurveTo(38, -14, 59, -8);
     } else if (id === 'twin') {
       ctx.moveTo(12, -5); ctx.lineTo(57, -8); ctx.moveTo(12, 1); ctx.lineTo(57, -2);
     } else {
