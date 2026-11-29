@@ -1122,7 +1122,7 @@ function update(dt) {
     if (keys['d']) { p.x += SPEED * movementMultiplier * dt; face = 1; }
     if ((keys['w'] || keys[' ']) && p.onGround) { p.vy = JUMP; p.onGround = false; }
   }
-  trail.forEach(t => t.a -= .008 * dt); trail = trail.filter(t => t.a > 0);
+  trail.forEach(t => t.a -= .01 * dt); trail = trail.filter(t => t.a > 0);
 
   const prevBottom = p.y + p.h;
   if (dashT <= 0) p.vy = Math.min(p.vy + GRAVITY * dt, keys['s'] ? MAX_FALL_FAST : MAX_FALL);
@@ -1130,7 +1130,7 @@ function update(dt) {
   p.x = Math.max(0, Math.min(WORLD_W - p.w, p.x));
   if (dashT > 0 || (save.skin === 'printstream' && (keys['a'] || keys['d']))) {
     trail.push({ x: p.x, y: p.y, a: .75, hue: (NOW / 8) % 360, face });
-    if (trail.length > 56) trail.shift();
+    if (trail.length > 72) trail.shift();
   }
   p.onGround = false;
 
@@ -1809,7 +1809,11 @@ function specialSkinMark(x, y, w, h, sk) {
       const emberY = y + ((NOW / 125 + i * h * .4) % (h * 1.4)) - h * .2;
       const emberX = baseX + Math.sin(NOW / 200 + i) * w * .06;
       ctx.fillStyle = '#fff0a8'; ctx.shadowColor = '#ff6a00'; ctx.shadowBlur = Math.max(2, w * .12);
-      ctx.beginPath(); ctx.arc(emberX, emberY, Math.max(.7, w * .025), 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(emberX, emberY - Math.max(1.2, h * .055));
+      ctx.quadraticCurveTo(emberX + Math.max(.8, w * .035), emberY, emberX, emberY + Math.max(1.2, h * .055));
+      ctx.quadraticCurveTo(emberX - Math.max(.8, w * .035), emberY, emberX, emberY - Math.max(1.2, h * .055));
+      ctx.fill();
       ctx.shadowBlur = 0;
     }
     ctx.globalAlpha = 1;
@@ -2337,15 +2341,15 @@ function draw(t) {
   for (const tr of trail) {
     if (mySkin.id === 'printstream') {
       ctx.save();
-      ctx.globalAlpha = tr.a * .72;
+      ctx.globalAlpha = tr.a * .88;
       const direction = tr.face || face, edge = tr.x + (direction > 0 ? 0 : p.w);
-      const length = p.w * (.55 + tr.a * 1.8);
-      const endX = edge - direction * length, lineWidth = Math.max(1.1, p.w * .095);
-      const colors = ['#111820', '#f05b9e', '#12bfd0'];
+      const length = p.w * (.8 + tr.a * 2.5);
+      const endX = edge - direction * length, lineWidth = Math.max(1.2, p.w * .11);
+      const colors = ['#111820', '#f05b9e', '#12bfd0', '#f8ffff'];
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       for (let i = 0; i < colors.length; i++) {
         const startY = tr.y + p.h * (.24 + i * .24);
-        ctx.strokeStyle = colors[i]; ctx.lineWidth = lineWidth * (i === 0 ? 1.35 : .82);
+        ctx.strokeStyle = colors[i]; ctx.lineWidth = lineWidth * (i === 0 ? 1.35 : i === 3 ? .28 : .82);
         ctx.shadowColor = colors[i]; ctx.shadowBlur = i === 0 ? 2 : 5;
         ctx.beginPath(); ctx.moveTo(edge, startY);
         ctx.bezierCurveTo(edge - direction * length * .35, startY + Math.sin(NOW / 160 + i) * p.h * .1,
