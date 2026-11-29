@@ -38,17 +38,18 @@
     .phone-mode .b[data-k="w"] { right: 68px !important; }
     .phone-mode .b[data-k="s"] { right: 126px !important; }
   }
-  #sync { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; }
-  #sync[hidden] { display: none; }
-  #sync .card { --cbg: #ffffff; --ctext: #1b1f23; --cborder: #b8c0c8; background: var(--cbg); color: var(--ctext); width: min(480px, 100%); max-height: 100%; overflow: auto; border-radius: 14px; padding: 18px; box-sizing: border-box; }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #sync .card { --cbg: #1e242b; --ctext: #e8ecef; --cborder: #4a545e; } }
-  :root[data-theme="dark"] #sync .card { --cbg: #1e242b; --ctext: #e8ecef; --cborder: #4a545e; }
-  #sync h2 { margin: 0 0 8px; font-size: 18px; }
-  #sync p { margin: 6px 0; font-size: 14px; line-height: 1.4; }
-  #sync textarea { width: 100%; box-sizing: border-box; margin: 8px 0; padding: 8px; font: 12px/1.3 ui-monospace, monospace; background: transparent; color: inherit; border: 1px solid var(--cborder); border-radius: 8px; resize: vertical; }
-  #sync input { flex: 1; min-width: 120px; padding: 9px; font: 14px system-ui, sans-serif; background: transparent; color: inherit; border: 1px solid var(--cborder); border-radius: 8px; box-sizing: border-box; }
-  #sync .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px; }
-  #sync button { position: static; width: auto; height: auto; padding: 9px 14px; font-size: 14px; background: transparent; color: inherit; border: 1px solid var(--cborder); border-radius: 10px; }
+  #sync, #spotify { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; }
+  #sync[hidden], #spotify[hidden] { display: none; }
+  #sync .card, #spotify .card { --cbg: #ffffff; --ctext: #1b1f23; --cborder: #b8c0c8; background: var(--cbg); color: var(--ctext); width: min(480px, 100%); max-height: 100%; overflow: auto; border-radius: 14px; padding: 18px; box-sizing: border-box; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #sync .card, :root:not([data-theme="light"]) #spotify .card { --cbg: #1e242b; --ctext: #e8ecef; --cborder: #4a545e; } }
+  :root[data-theme="dark"] #sync .card, :root[data-theme="dark"] #spotify .card { --cbg: #1e242b; --ctext: #e8ecef; --cborder: #4a545e; }
+  #sync h2, #spotify h2 { margin: 0 0 8px; font-size: 18px; }
+  #sync p, #spotify p { margin: 6px 0; font-size: 14px; line-height: 1.4; }
+  #sync textarea, #spotify textarea { width: 100%; box-sizing: border-box; margin: 8px 0; padding: 8px; font: 12px/1.3 ui-monospace, monospace; background: transparent; color: inherit; border: 1px solid var(--cborder); border-radius: 8px; resize: vertical; }
+  #sync input, #spotify input { flex: 1; min-width: 120px; padding: 9px; font: 14px system-ui, sans-serif; background: transparent; color: inherit; border: 1px solid var(--cborder); border-radius: 8px; box-sizing: border-box; }
+  #spotify input { width: 100%; margin: 8px 0; }
+  #sync .row, #spotify .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px; }
+  #sync button, #spotify button { position: static; width: auto; height: auto; padding: 9px 14px; font-size: 14px; background: transparent; color: inherit; border: 1px solid var(--cborder); border-radius: 10px; }
 </style>
 </head>
 <body>
@@ -64,6 +65,18 @@
     <div class="row"><button id="sgen">Pokaż kod</button><button id="scopy">Kopiuj</button><button id="sload">Wczytaj kod</button></div>
     <p id="smsg"></p>
     <div class="row"><button id="sclose">Zamknij</button></div>
+  </div>
+</div>
+<div id="spotify" hidden>
+  <div class="card">
+    <h2>Połączenie ze Spotify</h2>
+    <p>Wpisz Client ID aplikacji Spotify. Nie wpisuj hasła ani Client Secret.</p>
+    <input id="spotifyClientId" placeholder="Spotify Client ID" autocomplete="off">
+    <p>W Spotify Developer Dashboard dodaj ten adres jako Redirect URI:</p>
+    <textarea id="spotifyRedirectUri" rows="2" readonly></textarea>
+    <div class="row"><button id="spotifyConnect">Połącz</button><button id="spotifyDisconnect">Rozłącz</button><button id="spotifyClose">Zamknij</button></div>
+    <p id="spotifyStatus"></p>
+    <p>Rytm Galaxy korzysta z tempa utworu, jeśli Spotify udostępni jego BPM.</p>
   </div>
 </div>
 <button id="fs" title="Pełny ekran (F)">⛶</button>
@@ -338,6 +351,219 @@ function updateMu() { muEl.style.opacity = Music.on ? 1 : .45; muEl.title = Musi
 muEl.addEventListener('click', () => { Music.start(); Music.toggle(); updateMu(); });
 updateMu();
 ['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, () => Music.start(), { passive: true }));
+
+// ---------- Spotify: PKCE i synchronizacja pulsu ----------
+const spotifyEl = document.getElementById('spotify'), spotifyClientEl = document.getElementById('spotifyClientId');
+const spotifyRedirectEl = document.getElementById('spotifyRedirectUri'), spotifyStatusEl = document.getElementById('spotifyStatus');
+let spotifyAccessToken = '', spotifyRefreshToken = '', spotifyExpiresAt = 0, spotifyPollTimer = 0;
+let spotifyPollBusy = false, spotifyTrackId = '', spotifyTrackName = '', spotifyBpm = 0;
+let spotifyProgress = 0, spotifyProgressAt = 0, spotifyPlaying = false, spotifyMessage = 'Nie połączono ze Spotify.';
+if (typeof preferences.spotifyClientId !== 'string') preferences.spotifyClientId = '';
+try { spotifyRefreshToken = localStorage.getItem('pk_spotify_refresh') || ''; } catch (e) {}
+function spotifyRedirectUri() {
+  const uri = new URL(location.href); uri.search = ''; uri.hash = '';
+  return uri.href;
+}
+function setSpotifyStatus(message) {
+  spotifyMessage = message;
+  spotifyStatusEl.textContent = message;
+}
+function openSpotify() {
+  spotifyClientEl.value = preferences.spotifyClientId;
+  spotifyRedirectEl.value = spotifyRedirectUri();
+  setSpotifyStatus(spotifyMessage);
+  spotifyEl.hidden = false;
+}
+function closeSpotify() { spotifyEl.hidden = true; }
+function base64Url(bytes) {
+  let binary = '';
+  bytes.forEach(byte => { binary += String.fromCharCode(byte); });
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function connectSpotify() {
+  const clientId = spotifyClientEl.value.trim();
+  if (!clientId) { setSpotifyStatus('Wpisz Client ID aplikacji Spotify.'); return; }
+  if (location.protocol === 'file:' || !window.crypto || !crypto.subtle) {
+    setSpotifyStatus('Połączenie działa na stronie HTTPS. Dodaj stronę gry jako Redirect URI w Spotify Developer Dashboard.');
+    return;
+  }
+  preferences.spotifyClientId = clientId;
+  savePreferences();
+  try {
+    const verifier = base64Url(crypto.getRandomValues(new Uint8Array(64)));
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+    const challenge = base64Url(new Uint8Array(digest));
+    const state = base64Url(crypto.getRandomValues(new Uint8Array(24)));
+    sessionStorage.setItem('pk_spotify_verifier', verifier);
+    sessionStorage.setItem('pk_spotify_state', state);
+    const params = new URLSearchParams({
+      client_id: clientId, response_type: 'code', redirect_uri: spotifyRedirectUri(),
+      scope: 'user-read-currently-playing user-read-playback-state',
+      code_challenge_method: 'S256', code_challenge: challenge, state
+    });
+    location.assign('https://accounts.spotify.com/authorize?' + params.toString());
+  } catch (e) {
+    setSpotifyStatus('Nie udało się rozpocząć logowania Spotify: ' + e.message);
+  }
+}
+async function exchangeSpotifyCode(code, state) {
+  let expectedState = '', verifier = '';
+  try {
+    expectedState = sessionStorage.getItem('pk_spotify_state') || '';
+    verifier = sessionStorage.getItem('pk_spotify_verifier') || '';
+  } catch (e) {}
+  if (!state || state !== expectedState || !verifier || !preferences.spotifyClientId) {
+    setSpotifyStatus('Logowanie Spotify nie powiodło się: niezgodny stan autoryzacji. Spróbuj ponownie.');
+    history.replaceState({}, document.title, spotifyRedirectUri());
+    return;
+  }
+  const body = new URLSearchParams({
+    client_id: preferences.spotifyClientId, grant_type: 'authorization_code', code,
+    redirect_uri: spotifyRedirectUri(), code_verifier: verifier
+  });
+  try {
+    const response = await fetch('https://accounts.spotify.com/api/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body
+    });
+    const data = await response.json();
+    if (!response.ok || !data.access_token) {
+      setSpotifyStatus('Spotify odrzuciło logowanie (' + response.status + '). Sprawdź Client ID i Redirect URI.');
+      history.replaceState({}, document.title, spotifyRedirectUri());
+      return;
+    }
+    spotifyAccessToken = data.access_token;
+    spotifyRefreshToken = data.refresh_token || spotifyRefreshToken;
+    spotifyExpiresAt = Date.now() + Math.max(0, data.expires_in - 30) * 1000;
+    try { localStorage.setItem('pk_spotify_refresh', spotifyRefreshToken); } catch (e) {}
+    sessionStorage.removeItem('pk_spotify_state'); sessionStorage.removeItem('pk_spotify_verifier');
+    history.replaceState({}, document.title, spotifyRedirectUri());
+    setSpotifyStatus('Połączono. Pobieranie aktualnie odtwarzanego utworu…');
+    startSpotifyPolling();
+  } catch (e) {
+    setSpotifyStatus('Nie udało się połączyć ze Spotify: ' + e.message);
+  }
+}
+async function refreshSpotifyToken() {
+  if (!spotifyRefreshToken || !preferences.spotifyClientId) return false;
+  try {
+    const body = new URLSearchParams({
+      client_id: preferences.spotifyClientId, grant_type: 'refresh_token', refresh_token: spotifyRefreshToken
+    });
+    const response = await fetch('https://accounts.spotify.com/api/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body
+    });
+    const data = await response.json();
+    if (!response.ok || !data.access_token) {
+      setSpotifyStatus('Spotify wymaga ponownego połączenia (' + response.status + ').');
+      return false;
+    }
+    spotifyAccessToken = data.access_token;
+    spotifyExpiresAt = Date.now() + Math.max(0, data.expires_in - 30) * 1000;
+    if (data.refresh_token) {
+      spotifyRefreshToken = data.refresh_token;
+      try { localStorage.setItem('pk_spotify_refresh', spotifyRefreshToken); } catch (e) {}
+    }
+    return true;
+  } catch (e) {
+    setSpotifyStatus('Błąd odświeżania Spotify: ' + e.message);
+    return false;
+  }
+}
+async function loadSpotifyBpm(trackId) {
+  try {
+    const response = await fetch('https://api.spotify.com/v1/audio-features/' + encodeURIComponent(trackId), {
+      headers: { Authorization: 'Bearer ' + spotifyAccessToken }
+    });
+    if (response.status === 401) return;
+    if (!response.ok) {
+      spotifyBpm = 0;
+      setSpotifyStatus('Połączono · Spotify nie udostępniło BPM dla tego utworu (' + response.status + ').');
+      return;
+    }
+    const features = await response.json();
+    spotifyBpm = Number.isFinite(features.tempo) ? features.tempo : 0;
+    if (spotifyBpm) setSpotifyStatus('Połączono · ' + spotifyTrackName + ' · ' + Math.round(spotifyBpm) + ' BPM.');
+  } catch (e) {
+    spotifyBpm = 0;
+    setSpotifyStatus('Nie udało się pobrać tempa utworu: ' + e.message);
+  }
+}
+async function pollSpotify() {
+  if (document.hidden || spotifyPollBusy || (!spotifyAccessToken && !spotifyRefreshToken)) return;
+  spotifyPollBusy = true;
+  try {
+    if (!spotifyAccessToken || Date.now() >= spotifyExpiresAt) {
+      if (!await refreshSpotifyToken()) return;
+    }
+    let response = await fetch('https://api.spotify.com/v1/me/player/currently-playing', {
+      headers: { Authorization: 'Bearer ' + spotifyAccessToken }
+    });
+    if (response.status === 401 && await refreshSpotifyToken()) {
+      response = await fetch('https://api.spotify.com/v1/me/player/currently-playing', {
+        headers: { Authorization: 'Bearer ' + spotifyAccessToken }
+      });
+    }
+    if (response.status === 204) {
+      spotifyPlaying = false; spotifyTrackId = ''; spotifyBpm = 0;
+      setSpotifyStatus('Połączono · odtwórz utwór na Spotify.');
+      return;
+    }
+    if (!response.ok) {
+      spotifyPlaying = false;
+      setSpotifyStatus('Nie udało się odczytać Spotify (' + response.status + ').');
+      return;
+    }
+    const playback = await response.json(), track = playback.item;
+    if (!track || !track.id) {
+      spotifyPlaying = false; spotifyBpm = 0;
+      setSpotifyStatus('Połączono · brak aktywnego utworu.');
+      return;
+    }
+    if (track.id !== spotifyTrackId) {
+      spotifyTrackId = track.id; spotifyTrackName = track.name || 'Utwór';
+      spotifyBpm = 0; await loadSpotifyBpm(track.id);
+    }
+    spotifyPlaying = !!playback.is_playing;
+    spotifyProgress = Number(playback.progress_ms) || 0;
+    spotifyProgressAt = performance.now();
+    if (spotifyBpm) setSpotifyStatus('Połączono · ' + spotifyTrackName + ' · ' + Math.round(spotifyBpm) + ' BPM' + (spotifyPlaying ? '' : ' · pauza'));
+    else if (spotifyPlaying) setSpotifyStatus('Połączono · ' + spotifyTrackName + ' · tempo niedostępne.');
+  } catch (e) {
+    spotifyPlaying = false;
+    setSpotifyStatus('Błąd połączenia ze Spotify: ' + e.message);
+  } finally {
+    spotifyPollBusy = false;
+  }
+}
+function startSpotifyPolling() {
+  if (!spotifyPollTimer) spotifyPollTimer = setInterval(pollSpotify, 5000);
+  pollSpotify();
+}
+function disconnectSpotify() {
+  spotifyAccessToken = ''; spotifyRefreshToken = ''; spotifyExpiresAt = 0;
+  spotifyTrackId = ''; spotifyBpm = 0; spotifyPlaying = false;
+  try { localStorage.removeItem('pk_spotify_refresh'); sessionStorage.removeItem('pk_spotify_state'); sessionStorage.removeItem('pk_spotify_verifier'); } catch (e) {}
+  if (spotifyPollTimer) { clearInterval(spotifyPollTimer); spotifyPollTimer = 0; }
+  setSpotifyStatus('Odłączono Spotify.');
+}
+const SpotifyLink = {
+  open: openSpotify,
+  pulse(t) {
+    if (!spotifyPlaying || !spotifyBpm) return 0;
+    const period = 60000 / spotifyBpm;
+    const position = (spotifyProgress + Math.max(0, t - spotifyProgressAt)) % period;
+    return Math.exp(-position / 110);
+  },
+  get connected() { return !!(spotifyAccessToken || spotifyRefreshToken); }
+};
+document.getElementById('spotifyConnect').addEventListener('click', connectSpotify);
+document.getElementById('spotifyDisconnect').addEventListener('click', disconnectSpotify);
+document.getElementById('spotifyClose').addEventListener('click', closeSpotify);
+document.getElementById('spotifyClientId').addEventListener('keydown', e => { if (e.key === 'Enter') connectSpotify(); });
+const spotifyParams = new URLSearchParams(location.search);
+if (spotifyParams.has('code')) exchangeSpotifyCode(spotifyParams.get('code'), spotifyParams.get('state'));
+else if (spotifyRefreshToken && preferences.spotifyClientId) startSpotifyPolling();
+else if (spotifyParams.has('error')) setSpotifyStatus('Spotify anulowało logowanie: ' + spotifyParams.get('error'));
 
 // ---------- Konto Claude (synchronizacja) i kod przenoszenia ----------
 const syncEl = document.getElementById('sync'), scode = document.getElementById('scode');
@@ -1238,7 +1464,7 @@ function saturnRing(x, y, w, h, t, front) {
   ctx.save(); ctx.translate(x + w / 2, y + h / 2); ctx.rotate(Math.sin(t / 1700) * .12);
   ctx.globalCompositeOperation = 'lighter';
   const rx = w * .88, ry = Math.max(5, h * .34);
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 2; i++) {
     const grad = ctx.createLinearGradient(-rx, 0, rx, 0);
     grad.addColorStop(0, 'rgba(90,160,255,.08)');
     grad.addColorStop(.24, i === 1 ? 'rgba(202,144,255,.95)' : 'rgba(92,220,255,.75)');
@@ -1246,33 +1472,48 @@ function saturnRing(x, y, w, h, t, front) {
     grad.addColorStop(.8, i === 1 ? 'rgba(93,220,255,.85)' : 'rgba(191,133,255,.75)');
     grad.addColorStop(1, 'rgba(110,145,255,.08)');
     ctx.beginPath(); ctx.ellipse(0, 0, rx + i * 2, ry + i * 1.2, 0, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2);
-    ctx.strokeStyle = grad; ctx.lineWidth = i === 1 ? 2 : 1.15;
-    ctx.shadowColor = '#8b65ff'; ctx.shadowBlur = front ? 9 : 5; ctx.stroke();
+    ctx.strokeStyle = grad; ctx.lineWidth = i === 1 ? 1.5 : 1;
+    ctx.shadowColor = '#8b65ff'; ctx.shadowBlur = front ? 4 : 2; ctx.stroke();
   }
   ctx.restore();
 }
+let galaxyTextureCache = null;
 function galaxyTexture(x, y, w, h, t) {
-  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
-  let g = ctx.createLinearGradient(x, y, x + w, y + h);
-  g.addColorStop(0, '#100b35'); g.addColorStop(.48, '#28105c'); g.addColorStop(1, '#071a3d');
-  ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+  if (!galaxyTextureCache) {
+    const surface = document.createElement('canvas'), size = 128, textureCtx = surface.getContext('2d');
+    surface.width = size; surface.height = size;
+    let g = textureCtx.createLinearGradient(0, 0, size, size);
+    g.addColorStop(0, '#100b35'); g.addColorStop(.48, '#28105c'); g.addColorStop(1, '#071a3d');
+    textureCtx.fillStyle = g; textureCtx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 3; i++) {
+      const px = size * (.2 + i * .3), py = size * (.35 + (i % 2) * .3), r = size * (.5 + i * .08);
+      const nebula = textureCtx.createRadialGradient(px, py, 0, px, py, r);
+      nebula.addColorStop(0, i % 2 ? 'rgba(42,196,255,.62)' : 'rgba(207,72,255,.62)');
+      nebula.addColorStop(1, 'rgba(24,22,94,0)');
+      textureCtx.fillStyle = nebula; textureCtx.fillRect(0, 0, size, size);
+    }
+    for (let i = 0; i < 14; i++) {
+      const px = rnd1(i + 701) * size, py = rnd1(i + 907) * size;
+      textureCtx.fillStyle = i % 4 === 0 ? '#b9f5ff' : '#fff';
+      textureCtx.globalAlpha = .45 + rnd1(i + 991) * .55;
+      textureCtx.beginPath(); textureCtx.arc(px, py, i % 5 === 0 ? 1.4 : .8, 0, Math.PI * 2); textureCtx.fill();
+    }
+    textureCtx.globalAlpha = 1;
+    galaxyTextureCache = surface;
+  }
+  ctx.save();
+  ctx.globalAlpha = .82 + .14 * Math.sin(t / 1400) + .18 * SpotifyLink.pulse(t);
+  ctx.drawImage(galaxyTextureCache, x, y, w, h);
+  ctx.globalAlpha = 1;
   for (let i = 0; i < 3; i++) {
     const px = x + w * (.2 + i * .3) + Math.sin(t / (950 + i * 180) + i) * w * .08;
     const py = y + h * (.35 + (i % 2) * .3) + Math.cos(t / (1100 + i * 130) + i) * h * .12;
-    const r = Math.max(w, h) * (.5 + i * .08);
-    const nebula = ctx.createRadialGradient(px, py, 0, px, py, r);
-    nebula.addColorStop(0, i % 2 ? 'rgba(42,196,255,.62)' : 'rgba(207,72,255,.62)');
-    nebula.addColorStop(1, 'rgba(24,22,94,0)');
-    ctx.fillStyle = nebula; ctx.fillRect(x, y, w, h);
+    const twinkle = Math.max(0, Math.sin(t / 700 + i * 2));
+    ctx.globalAlpha = twinkle * .85;
+    ctx.fillStyle = '#d7f7ff';
+    ctx.beginPath(); ctx.arc(x + ((px - x + w) % Math.max(1, w)), py, 1, 0, Math.PI * 2); ctx.fill();
   }
-  for (let i = 0; i < 14; i++) {
-    const px = x + ((i * 37 + t * (.003 + (i % 3) * .001)) % (w + 5));
-    const py = y + ((i * 19) % Math.max(1, h));
-    const twinkle = .35 + .65 * Math.abs(Math.sin(t / 260 + i * 1.7));
-    ctx.globalAlpha = twinkle; ctx.fillStyle = i % 4 === 0 ? '#b9f5ff' : '#fff';
-    ctx.beginPath(); ctx.arc(px, py, i % 5 === 0 ? 1.5 : .8, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.globalAlpha = 1; ctx.restore();
+  ctx.restore();
 }
 function drawBlock(x, y, w, h, sk, d) {
   const a0 = ctx.globalAlpha, L = lightVec(x, y, w, h);
@@ -1472,7 +1713,7 @@ function drawSettings() {
   const cardW = Math.min(480, viewW - 32), x = (viewW - cardW) / 2;
   title('USTAWIENIA', 100, 34);
   btn(20, 20, 110, 36, '← Lobby', () => load(-1));
-  box(x, 122, cardW, 390, '#252b40', '#39435e', '#171b2b', 12);
+  box(x, 122, cardW, 430, '#252b40', '#39435e', '#171b2b', 12);
   ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = 'bold 17px system-ui, sans-serif';
   ctx.fillText('Jakość tekstur', viewW / 2, 169);
   const textureLabel = viewW < 260
@@ -1495,6 +1736,10 @@ function drawSettings() {
   ctx.fillText('Dopasowuje lobby i duże przyciski dotykowe.', viewW / 2, 396, cardW - 24);
   ctx.fillText('W grze: ◀ ▶ ruch · SKOK · DASH · ↓ spadek', viewW / 2, 420, cardW - 24);
   ctx.fillText('Ustawienia zapisują się na tym urządzeniu.', viewW / 2, 470, cardW - 24);
+  const spotifyW = Math.min(300, cardW - 28);
+  btn(viewW / 2 - spotifyW / 2, 490, spotifyW, 40,
+    SpotifyLink.connected ? 'Spotify · połączono' : 'Połącz Spotify',
+    SpotifyLink.open, '#1db954', viewW < 260 ? 13 : 15);
 }
 function crateArt(kind, x, y, w, col, hv) {
   ctx.save(); ctx.translate(0, hv ? -6 : 0);
@@ -1528,7 +1773,8 @@ function grid(label, y, items, owned, eq, drawItem, pick, cols, tileSize) {
 function drawShop() {
   const ids = ['s', 'h', 'p', 'c'], gap = 8, cw = Math.min(140, (viewW - 40 - (ids.length - 1) * gap) / ids.length), x0 = (viewW - (ids.length * cw + (ids.length - 1) * gap)) / 2, cx = viewW / 2;
   title('SKLEP', 62, 44);
-  btn(20, 20, 110, 36, '← Lobby', () => load(-1));
+  btn(12, 20, 84, 36, '← Lobby', () => load(-1), '#3a3f5a', 14);
+  btn(viewW - 96, 20, 84, 36, 'Kody', openSync, '#2e6b8a', 14);
   coinHud(20, 88);
   ids.forEach((kind, i) => {
     const C = CRATES[kind], x = x0 + i * (cw + gap), idx = cards.length, ok = save.coins >= C.price;
