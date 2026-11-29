@@ -881,7 +881,7 @@ const syncEl = document.getElementById('sync'), scode = document.getElementById(
 const smsg = document.getElementById('smsg'), sstat = document.getElementById('sstat');
 let cloudDoc = null, cloudTimer = 0, cloudStatus = 'Konto Claude: łączenie…';
 const BLUE_PATTERN_ID = 'ch:10000';
-const REDEEMABLE_CODES = ['secret', 'miki', 'yshud', 'html', 'invincible'];
+const REDEEMABLE_CODES = ['secret', 'miki', 'yshud', 'html', 'invincible', 'galaretka'];
 function setStatus() { sstat.textContent = cloudStatus; }
 function openSync() {
   for (const k in keys) keys[k] = false;
@@ -1044,6 +1044,10 @@ const CODES = {
     return 'Odblokowano i założono legendarny skin Galaxy Saturn!';
   },
   invincible: () => {
+    persist();
+    return 'Odblokowano ULTRA GALARETKĘ! Najmocniejsza animacja postaci jest teraz aktywna.';
+  },
+  galaretka: () => {
     persist();
     return 'Odblokowano ULTRA GALARETKĘ! Najmocniejsza animacja postaci jest teraz aktywna.';
   },
@@ -2021,17 +2025,21 @@ function drawHat(id, x, y, w) {
   }
   ctx.lineWidth = 1;
 }
+function ultraJellyUnlocked() {
+  return save.usedCodes.includes('invincible') || save.usedCodes.includes('galaretka');
+}
 function drawPlayer(x, y, w, h, face, skinId, hatId, airMotion, impact = 0, ultraJelly = false) {
   ctx.save();
   if (airMotion != null || impact > 0) {
-    const power = ultraJelly ? 1.8 : 1;
+    const power = ultraJelly ? 2.5 : 1;
     const speed = airMotion == null ? 0 : Math.min(1, Math.abs(airMotion) / MAX_FALL_FAST);
-    const stretch = Math.min(ultraJelly ? .52 : .3, (.06 + speed * .22) * power);
-    const wobble = Math.sin(NOW / (ultraJelly ? 27 : 42)) * (ultraJelly ? .075 : .035) * (airMotion == null ? 0 : 1);
+    const stretch = Math.min(ultraJelly ? .82 : .3, (.06 + speed * .22) * power);
+    const wobble = Math.sin(NOW / (ultraJelly ? 20 : 42)) * (ultraJelly ? .14 : .035) * (airMotion == null ? 0 : 1);
     const airScaleX = airMotion >= 0 ? 1 + stretch * .24 : 1 - stretch * .42;
     const airScaleY = airMotion >= 0 ? 1 - stretch * .32 : 1 + stretch;
-    const impactScale = Math.min(1, impact) * (ultraJelly ? .58 : .24);
+    const impactScale = Math.min(1, impact) * (ultraJelly ? .78 : .24);
     ctx.translate(x + w / 2, y + h / 2);
+    if (ultraJelly && airMotion != null) ctx.rotate(Math.sin(NOW / 37) * .1);
     ctx.scale((airMotion == null ? 1 : airScaleX) + impactScale + wobble,
       (airMotion == null ? 1 : airScaleY) - impactScale - wobble);
     x = -w / 2; y = -h / 2;
@@ -2417,7 +2425,7 @@ function draw(t) {
   }
   ctx.globalAlpha = 1;
   if (invul > 0 && Math.floor(NOW / 80) % 2) ctx.globalAlpha = .45;
-  drawPlayer(p.x, p.y, p.w, p.h, face, save.skin, save.hat, p.onGround ? null : p.vy, jellyImpact, save.usedCodes.includes('invincible'));
+  drawPlayer(p.x, p.y, p.w, p.h, face, save.skin, save.hat, p.onGround ? null : p.vy, jellyImpact, ultraJellyUnlocked());
   ctx.globalAlpha = 1;
   ctx.restore();
 
