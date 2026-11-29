@@ -78,8 +78,8 @@
     <h2>Tryb Spotify</h2>
     <p>Wklej ID utworu lub jego link. Logowanie do Spotify nie jest potrzebne — link posłuży jako kod trasy.</p>
     <input id="spotifyTrackInput" placeholder="ID utworu albo link Spotify" autocomplete="off">
-    <label for="spotifyTempoInput">Ręczne tempo (40–400 BPM, opcjonalnie)</label>
-    <input id="spotifyTempoInput" type="number" min="40" max="400" step="1" placeholder="Automatycznie (domyślnie 120)">
+    <label for="spotifyTempoInput">Ręczne tempo (40–1000 BPM, opcjonalnie)</label>
+    <input id="spotifyTempoInput" type="number" min="40" max="1000" step="1" placeholder="Automatycznie (domyślnie 120)">
     <p>Wpisane tempo nadpisze tempo Spotify i steruje rytmem generowania trasy oraz ruchem postaci.</p>
     <p><b>Gdzie znaleźć kod:</b> w Spotify otwórz utwór, naciśnij ⋮ → Udostępnij → Kopiuj link do utworu. Wklej cały link albo skopiuj fragment po <code>/track/</code> (przed znakiem <code>?</code>).</p>
     <p id="spotifyGameStatus" aria-live="polite"></p>
@@ -289,12 +289,12 @@ function spotifyGameBeatState() {
     bpm, beatIndex: Math.floor(position / period), phase: (position % period) / period };
 }
 function spotifyGameBpm() {
-  if (spotifyGameManualBpm >= 40 && spotifyGameManualBpm <= 400) return spotifyGameManualBpm;
+  if (spotifyGameManualBpm >= 40 && spotifyGameManualBpm <= 1000) return spotifyGameManualBpm;
   return spotifyTrackId === spotifyGameTrackId && Number.isFinite(spotifyBpm) && spotifyBpm >= 40 && spotifyBpm <= 240
     ? spotifyBpm : SPOTIFY_GAME_BPM;
 }
 function adjustSpotifyGameTempo(delta) {
-  const bpm = Math.max(40, Math.min(400, Math.round(spotifyGameBpm()) + delta));
+  const bpm = Math.max(40, Math.min(1000, Math.round(spotifyGameBpm()) + delta));
   if (bpm === spotifyGameBpm()) return;
   spotifyGameManualBpm = bpm;
   preferences.spotifyManualBpm = bpm;
@@ -816,7 +816,7 @@ function extractSpotifyTrackId(value) {
 function openSpotifyGame() {
   spotifyTrackInput.value = preferences.spotifyTrackId || '';
   spotifyTempoInput.value = preferences.spotifyManualBpm || '';
-  setSpotifyGameStatus('Wpisz 40–400 BPM, aby ustawić tempo ręcznie. Bez niego gra użyje tempa Spotify, jeśli jest dostępne, albo domyślnego 120 BPM.');
+  setSpotifyGameStatus('Wpisz 40–1000 BPM, aby ustawić tempo ręcznie. Bez niego gra użyje tempa Spotify, jeśli jest dostępne, albo domyślnego 120 BPM.');
   spotifyGameStartButton.disabled = false;
   spotifyGameEl.hidden = false;
   const id = extractSpotifyTrackId(spotifyTrackInput.value);
@@ -828,8 +828,8 @@ function startSpotifyGame() {
   if (!id) { setSpotifyGameStatus('Wpisz poprawny kod utworu albo wklej link Spotify.'); return; }
   const tempoText = spotifyTempoInput.value.trim();
   const manualBpm = tempoText ? Number(tempoText) : 0;
-  if (tempoText && (!Number.isInteger(manualBpm) || manualBpm < 40 || manualBpm > 400)) {
-    setSpotifyGameStatus('Ręczne tempo musi być liczbą całkowitą od 40 do 400 BPM.');
+  if (tempoText && (!Number.isInteger(manualBpm) || manualBpm < 40 || manualBpm > 1000)) {
+    setSpotifyGameStatus('Ręczne tempo musi być liczbą całkowitą od 40 do 1000 BPM.');
     return;
   }
   preferences.spotifyTrackId = id;
