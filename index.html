@@ -1117,7 +1117,6 @@ function update(dt) {
 
   if (dashT > 0) {
     p.x += dashDir * DASH_SPEED * movementMultiplier * dt; p.vy = 0; dashT -= dt;
-    trail.push({ x: p.x, y: p.y, a: .75, hue: (NOW / 8) % 360 });
   } else {
     if (keys['a']) { p.x -= SPEED * movementMultiplier * dt; face = -1; }
     if (keys['d']) { p.x += SPEED * movementMultiplier * dt; face = 1; }
@@ -1129,6 +1128,10 @@ function update(dt) {
   if (dashT <= 0) p.vy = Math.min(p.vy + GRAVITY * dt, keys['s'] ? MAX_FALL_FAST : MAX_FALL);
   p.y += p.vy * dt;
   p.x = Math.max(0, Math.min(WORLD_W - p.w, p.x));
+  if (dashT > 0 || (save.skin === 'printstream' && (keys['a'] || keys['d']))) {
+    trail.push({ x: p.x, y: p.y, a: .75, hue: (NOW / 8) % 360, face });
+    if (trail.length > 56) trail.shift();
+  }
   p.onGround = false;
 
   if (p.x < groundEnd && prevBottom <= FLOOR + 1 && p.y + p.h >= FLOOR) { p.y = FLOOR - p.h; p.vy = 0; p.onGround = true; }
@@ -1775,58 +1778,39 @@ function specialSkinMark(x, y, w, h, sk) {
       ctx.beginPath(); ctx.moveTo(sx - flare * 2.2, sy); ctx.lineTo(sx + flare * 2.2, sy); ctx.moveTo(sx, sy - flare * 2.2); ctx.lineTo(sx, sy + flare * 2.2); ctx.stroke();
     }
   } else if (sk.t === 'howl') {
-    const pulse = .72 + Math.sin(NOW / 240) * .18;
-    const ember = ctx.createRadialGradient(x + w * .54, y + h * .54, 0, x + w * .54, y + h * .54, Math.max(w, h) * .8);
-    ember.addColorStop(0, 'rgba(255,118,20,' + pulse * .36 + ')'); ember.addColorStop(1, 'rgba(255,35,10,0)');
-    ctx.fillStyle = ember; ctx.fillRect(x, y, w, h);
-    const flame = (NOW / 560) % 1;
-    ctx.fillStyle = '#32100b'; ctx.beginPath();
-    ctx.moveTo(x + w * .08, y + h * .91);
-    ctx.lineTo(x + w * .17, y + h * .68);
-    ctx.lineTo(x + w * .12, y + h * (.52 - flame * .05));
-    ctx.lineTo(x + w * .31, y + h * .62);
-    ctx.lineTo(x + w * .39, y + h * .24);
-    ctx.lineTo(x + w * .49, y + h * .49);
-    ctx.lineTo(x + w * .59, y + h * .1);
-    ctx.lineTo(x + w * .68, y + h * .47);
-    ctx.lineTo(x + w * .81, y + h * .33);
-    ctx.lineTo(x + w * .77, y + h * .55);
-    ctx.lineTo(x + w * .94, y + h * .6);
-    ctx.lineTo(x + w * .79, y + h * .72);
-    ctx.lineTo(x + w * .87, y + h * .92);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#17151a'; ctx.beginPath();
-    ctx.moveTo(x + w * .17, y + h * .78);
-    ctx.lineTo(x + w * .29, y + h * .43);
-    ctx.lineTo(x + w * .4, y + h * .57);
-    ctx.lineTo(x + w * .48, y + h * .2);
-    ctx.lineTo(x + w * .57, y + h * .55);
-    ctx.lineTo(x + w * .7, y + h * .29);
-    ctx.lineTo(x + w * .73, y + h * .58);
-    ctx.lineTo(x + w * .91, y + h * .49);
-    ctx.lineTo(x + w * .79, y + h * .7);
-    ctx.lineTo(x + w * .88, y + h * .82);
-    ctx.lineTo(x + w * .65, y + h * .78);
-    ctx.lineTo(x + w * .5, y + h * .92);
-    ctx.lineTo(x + w * .32, y + h * .85);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#ff5a1f'; ctx.globalAlpha = pulse;
-    ctx.beginPath(); ctx.moveTo(x + w * .26, y + h * .69);
-    ctx.lineTo(x + w * .44, y + h * .57); ctx.lineTo(x + w * .56, y + h * .73);
-    ctx.lineTo(x + w * .75, y + h * .59); ctx.lineTo(x + w * .61, y + h * .81);
-    ctx.lineTo(x + w * .43, y + h * .76); ctx.closePath(); ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = '#ffbd35'; ctx.shadowColor = '#ff5a00'; ctx.shadowBlur = Math.max(2, w * .16);
-    ctx.beginPath(); ctx.moveTo(x + w * .58, y + h * .58); ctx.lineTo(x + w * .79, y + h * .55);
-    ctx.lineTo(x + w * .66, y + h * .64); ctx.closePath(); ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = '#fff4cb'; ctx.beginPath();
-    ctx.moveTo(x + w * .56, y + h * .79); ctx.lineTo(x + w * .61, y + h * .8); ctx.lineTo(x + w * .585, y + h * .88); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(x + w * .68, y + h * .76); ctx.lineTo(x + w * .73, y + h * .74); ctx.lineTo(x + w * .705, y + h * .83); ctx.closePath(); ctx.fill();
+    const pulse = .78 + Math.sin(NOW / 230) * .16;
+    const rock = ctx.createLinearGradient(x, y, x + w, y + h);
+    rock.addColorStop(0, '#24120f'); rock.addColorStop(.46, '#120f13'); rock.addColorStop(1, '#3a1510');
+    ctx.fillStyle = rock; ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = 'rgba(255,110,24,.34)'; ctx.lineWidth = Math.max(.7, w * .025);
+    ctx.beginPath();
+    ctx.moveTo(x + w * .08, y); ctx.lineTo(x + w * .18, y + h * .22);
+    ctx.lineTo(x + w * .1, y + h * .38); ctx.moveTo(x + w * .92, y + h * .12);
+    ctx.lineTo(x + w * .78, y + h * .31); ctx.lineTo(x + w * .9, y + h * .47);
+    ctx.moveTo(x + w * .12, y + h * .82); ctx.lineTo(x + w * .28, y + h * .68);
+    ctx.lineTo(x + w * .34, y + h); ctx.stroke();
+    const flow = (NOW / 145) % (h * .72);
     for (let i = 0; i < 3; i++) {
-      const phase = (NOW / (850 + i * 170) + i * .37) % 1;
-      ctx.fillStyle = i % 2 ? '#ffd05a' : '#ff512f'; ctx.globalAlpha = .45 + phase * .5; ctx.beginPath();
-      ctx.arc(x + w * (.14 + ((phase + i * .21) % 1) * .78), y + h * (.88 - phase * .7), Math.max(.7, w * .025), 0, Math.PI * 2); ctx.fill();
+      const baseX = x + w * (.2 + i * .3), sway = Math.sin(NOW / (340 + i * 90) + i) * w * .045;
+      const shift = (flow + i * h * .34) % (h * 1.5) - h * .5;
+      const drawRiver = (offset, color, width, alpha) => {
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(baseX + sway, y + shift - h * .22);
+        ctx.bezierCurveTo(baseX - sway, y + shift + h * .08, baseX + sway * 1.5, y + shift + h * .34, baseX + sway * .5, y + shift + h * .66);
+        ctx.bezierCurveTo(baseX - sway, y + shift + h * .96, baseX + sway, y + shift + h * 1.2, baseX + sway * .3, y + shift + h * 1.52);
+        ctx.stroke();
+      };
+      drawRiver(0, '#7b1d0d', Math.max(2, w * .16), .9);
+      drawRiver(0, '#ff4b12', Math.max(1.2, w * .085), pulse);
+      drawRiver(0, '#ffd05a', Math.max(.6, w * .025), .72);
+      ctx.globalAlpha = 1;
+      const emberY = y + ((NOW / 125 + i * h * .4) % (h * 1.4)) - h * .2;
+      const emberX = baseX + Math.sin(NOW / 200 + i) * w * .06;
+      ctx.fillStyle = '#fff0a8'; ctx.shadowColor = '#ff6a00'; ctx.shadowBlur = Math.max(2, w * .12);
+      ctx.beginPath(); ctx.arc(emberX, emberY, Math.max(.7, w * .025), 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
     }
     ctx.globalAlpha = 1;
   }
@@ -2351,6 +2335,27 @@ function draw(t) {
 
   const mySkin = getSkin(save.skin);
   for (const tr of trail) {
+    if (mySkin.id === 'printstream') {
+      ctx.save();
+      ctx.globalAlpha = tr.a * .72;
+      const direction = tr.face || face, edge = tr.x + (direction > 0 ? 0 : p.w);
+      const length = p.w * (.55 + tr.a * 1.8);
+      const endX = edge - direction * length, lineWidth = Math.max(1.1, p.w * .095);
+      const colors = ['#111820', '#f05b9e', '#12bfd0'];
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for (let i = 0; i < colors.length; i++) {
+        const startY = tr.y + p.h * (.24 + i * .24);
+        ctx.strokeStyle = colors[i]; ctx.lineWidth = lineWidth * (i === 0 ? 1.35 : .82);
+        ctx.shadowColor = colors[i]; ctx.shadowBlur = i === 0 ? 2 : 5;
+        ctx.beginPath(); ctx.moveTo(edge, startY);
+        ctx.bezierCurveTo(edge - direction * length * .35, startY + Math.sin(NOW / 160 + i) * p.h * .1,
+          endX + direction * length * .25, startY - Math.sin(NOW / 190 + i) * p.h * .13,
+          endX, startY + Math.sin(NOW / 130 + i * 2) * p.h * .16);
+        ctx.stroke();
+      }
+      ctx.restore();
+      continue;
+    }
     ctx.globalAlpha = tr.a * .7;
     if (mySkin.id === 'galaxy') ctx.drawImage(galaxyTrailTexture(p.w, p.h), tr.x, tr.y, p.w, p.h);
     else drawBlock(tr.x, tr.y, p.w, p.h, mySkin, 0);
