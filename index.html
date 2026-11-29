@@ -209,14 +209,16 @@ let infinity = { random: Math.random, elapsed: 0, lives: 3, lavaX: -260, gameOve
 let spotifyGameTrackId = '', spotifyGameStartedAt = 0, spotifyGameManualBpm = 0, spotifyModeMusic = () => {}, spotifyModeActive = false;
 let spotifyEmbedPosition = 0, spotifyEmbedUpdatedAt = 0, spotifyEmbedPlaying = false;
 const SPOTIFY_GAME_BPM = 120;
-let spotifyRun = { trackId: '', beatOffset: 0, nextBeat: 0, nextX: 530, lastY: 440, platformCount: 1 };
+let spotifyRun = { trackId: '', beatOffset: 0, nextBeat: 0, nextX: 530, lastY: 440, platformCount: 1, lastSafePlatform: null };
 const GENERATED_PLATFORMS_AHEAD = 2;
-function countPlatformsAhead() {
+const GENERATED_SPOTIFY_PLATFORMS_AHEAD = 8;
+const SPOTIFY_LOOKAHEAD_BEATS = 16;
+function countPlatformsAhead(limit = GENERATED_PLATFORMS_AHEAD) {
   let count = 0;
   for (const pl of platforms) {
     if (pl.x < p.x + p.w) continue;
     count++;
-    if (count >= GENERATED_PLATFORMS_AHEAD) return count;
+    if (count >= limit) return count;
   }
   return count;
 }
@@ -257,15 +259,15 @@ function addSpotifyPlatforms() {
   const currentBeat = Math.max(0, beat.beatIndex + spotifyRun.beatOffset);
   const seed = strHash(spotifyGameTrackId) % 1000000;
   let generated = false;
-  let platformsAhead = countPlatformsAhead();
-  while (platformsAhead < GENERATED_PLATFORMS_AHEAD && spotifyRun.nextBeat <= currentBeat + 8) {
+  let platformsAhead = countPlatformsAhead(GENERATED_SPOTIFY_PLATFORMS_AHEAD);
+  while (platformsAhead < GENERATED_SPOTIFY_PLATFORMS_AHEAD && spotifyRun.nextBeat <= currentBeat + SPOTIFY_LOOKAHEAD_BEATS) {
     const beatIndex = spotifyRun.nextBeat++;
     if (beatIndex % 2 !== 0) continue;
     generated = true;
     const index = Math.floor(beatIndex / 2);
     const width = 108 + Math.floor(rnd1(seed + index * 17 + 3) * 27);
     const y = Math.max(215, Math.min(465, spotifyRun.lastY + Math.floor(rnd1(seed + index * 29 + 7) * 101) - 50));
-    const pl = { x: spotifyRun.nextX, y, w: width, h: 16, cp: index % 8 === 0 };
+    const pl = { x: spotifyRun.nextX, y, w: width, h: 16, cp: false };
     platforms.push(pl);
     if (!pl.cp && index % 4 === 2) spikes.push({ x: pl.x + pl.w / 2 - 17, y: pl.y - 16, w: 34, h: 16 });
     else if (!pl.cp && index % 4 === 3) saws.push({ x: pl.x + pl.w / 2, y: pl.y - 28, r: 14 });
@@ -276,7 +278,7 @@ function addSpotifyPlatforms() {
   }
   if (generated) {
     const cutoff = cam - 1000;
-    platforms = platforms.filter(pl => pl.x + pl.w > cutoff);
+    platforms = platforms.filter(pl => pl.x + pl.w > cutoff || pl === spotifyRun.lastSafePlatform);
     spikes = spikes.filter(o => o.x + o.w > cutoff);
     saws = saws.filter(o => o.x + o.r > cutoff);
   }
@@ -352,8 +354,8 @@ function load(i, sx) {
     cp = { ...START };
   } else if (i === SPOTIFY_LV) {
     const beat = spotifyGameBeatState();
-    spotifyRun = { trackId: beat.trackId, beatOffset: -beat.beatIndex, nextBeat: 0, nextX: 530, lastY: 440, platformCount: 1 };
-    platforms = [{ x: 300, y: 440, w: 130, h: 16, cp: true }]; spikes = []; saws = []; goal = null;
+    spotifyRun = { trackId: beat.trackId, beatOffset: -beat.beatIndex, nextBeat: 0, nextX: 530, lastY: 440, platformCount: 1, lastSafePlatform: null };
+    platforms = [{ x: 300, y: 440, w: 130, h: 16, cp: false }]; spikes = []; saws = []; goal = null;
     WORLD_W = Number.MAX_SAFE_INTEGER; groundEnd = 270; th = THEMES[5];
     START = { x: 60, y: FLOOR - 42 };
     p.x = START.x; p.y = START.y; p.vy = 0;
@@ -1132,7 +1134,10 @@ function update(dt) {
     const overX = p.x + p.w > pl.x && p.x < pl.x + pl.w;
     if (overX && p.vy >= 0 && prevBottom <= pl.y + 1 && p.y + p.h >= pl.y) {
       p.y = pl.y - p.h; p.vy = 0; p.onGround = true;
-      if (pl.cp) cp = { x: pl.x + 6, y: pl.y - p.h - 1 };
+      if (lv === SPOTIFY_LV) {
+        spotifyRun.lastSafePlatform = pl;
+        cp = { x: pl.x + 6, y: pl.y - p.h - 1 };
+      } else if (pl.cp) cp = { x: pl.x + 6, y: pl.y - p.h - 1 };
     }
   }
 
