@@ -270,7 +270,7 @@ function addSpotifyPlatforms() {
     if (!pl.cp && index % 4 === 2) spikes.push({ x: pl.x + pl.w / 2 - 17, y: pl.y - 16, w: 34, h: 16 });
     else if (!pl.cp && index % 4 === 3) saws.push({ x: pl.x + pl.w / 2, y: pl.y - 28, r: 14 });
     spotifyRun.lastY = y;
-    spotifyRun.nextX += SPEED * 60 * spotifyPlatformTempoScale(beat.bpm) * (120 / beat.bpm);
+    spotifyRun.nextX += spotifyPlatformSpacing(beat.bpm, pl.w);
     spotifyRun.platformCount++;
     platformsAhead++;
   }
@@ -303,8 +303,9 @@ function adjustSpotifyGameTempo(delta) {
 function spotifyTempoScale(bpm) {
   return Math.min(6, Math.max(.85, bpm / SPOTIFY_GAME_BPM));
 }
-function spotifyPlatformTempoScale(bpm) {
-  return Math.min(1.2, Math.max(.85, bpm / SPOTIFY_GAME_BPM));
+function spotifyPlatformSpacing(bpm, width) {
+  const beatSpacing = SPEED * 60 * spotifyTempoScale(bpm) * (120 / bpm);
+  return Math.max(width + 24, beatSpacing);
 }
 function spotifyMovementMultiplier(beat) {
   const pulse = (1 + Math.cos(beat.phase * Math.PI * 2)) / 2;
