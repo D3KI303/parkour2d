@@ -151,7 +151,7 @@ const UI_TEXT = {
     saved: 'Ustawienia zapisują się na tym urządzeniu.', language: 'Język',     spotifyConnected: 'Galaxy · Spotify połączono', completed: 'ukończonych map',
     spotifyOptional: 'Spotify dla Galaxy (opcjonalne)', spotifySmallConnected: 'Galaxy · połączono', spotifySmall: 'Spotify · Galaxy',
     short: 'Krótkie', long: 'Długie', extreme: 'Ekstremalne', previous: '← Wstecz', next: 'Dalej →',
-    infinity: '∞ Infinity', spotify: '♫ Spotify', shop: 'Sklep', account: 'Konto', settingsButton: '⚙  Ustawienia',
+    infinity: '∞ Infinity', spotify: '♫ Spotify', shop: 'Sklep', account: 'Konto', settingsButton: '⚙  Ustawienia', levelPrefix: 'Poziom',
     spotify_mode: 'Tryb Spotify', spotify_mode_intro: 'Domyślnie gra Rickroll. Wklej ID utworu lub link Spotify, aby użyć własnej muzyki.',
     spotify_track_placeholder: 'ID/link Spotify (opcjonalnie)',
     spotify_tempo_label: 'Ręczne tempo (40–500 BPM, opcjonalnie)',
@@ -181,7 +181,7 @@ const UI_TEXT = {
     saved: 'Settings are saved on this device.', language: 'Language',     spotifyConnected: 'Galaxy · Spotify connected', completed: 'maps completed',
     spotifyOptional: 'Spotify for Galaxy (optional)', spotifySmallConnected: 'Galaxy · connected', spotifySmall: 'Spotify · Galaxy',
     short: 'Short', long: 'Long', extreme: 'Extreme', previous: '← Back', next: 'Next →',
-    infinity: '∞ Infinity', spotify: '♫ Spotify', shop: 'Shop', account: 'Account', settingsButton: '⚙  Settings',
+    infinity: '∞ Infinity', spotify: '♫ Spotify', shop: 'Shop', account: 'Account', settingsButton: '⚙  Settings', levelPrefix: 'Level',
     spotify_mode: 'Spotify mode', spotify_mode_intro: 'Rickroll plays by default. Paste a Spotify track ID or link to use your own music.',
     spotify_track_placeholder: 'Spotify track ID/link (optional)',
     spotify_tempo_label: 'Manual tempo (40–500 BPM, optional)',
@@ -211,7 +211,7 @@ const UI_TEXT = {
     saved: 'Ayarlar bu cihaza kaydedilir.', language: 'Dil', spotifyConnected: 'Galaxy · Spotify bağlı',
     spotifyOptional: 'Galaxy için Spotify (isteğe bağlı)', spotifySmallConnected: 'Galaxy · bağlı', spotifySmall: 'Spotify · Galaxy', completed: 'harita tamamlandı',
     short: 'Kısa', long: 'Uzun', extreme: 'Ekstrem', previous: '← Geri', next: 'İleri →',
-    infinity: '∞ Sonsuz', spotify: '♫ Spotify', shop: 'Mağaza', account: 'Hesap', settingsButton: '⚙  Ayarlar',
+    infinity: '∞ Sonsuz', spotify: '♫ Spotify', shop: 'Mağaza', account: 'Hesap', settingsButton: '⚙  Ayarlar', levelPrefix: 'Seviye',
     spotify_mode: 'Spotify modu', spotify_mode_intro: 'Varsayılan müzik Rickroll’dur. Kendi müziğin için Spotify parça kimliğini veya bağlantısını yapıştır.',
     spotify_track_placeholder: 'Spotify parça ID/link (isteğe bağlı)',
     spotify_tempo_label: 'Manuel tempo (40–500 BPM, isteğe bağlı)',
@@ -241,7 +241,7 @@ const UI_TEXT = {
     saved: 'Подешавања се чувају на овом уређају.', language: 'Језик', spotifyConnected: 'Galaxy · Spotify повезан',
     spotifyOptional: 'Spotify за Galaxy (опционо)', spotifySmallConnected: 'Galaxy · повезан', spotifySmall: 'Spotify · Galaxy', completed: 'завршених мапа',
     short: 'Кратко', long: 'Дуго', extreme: 'Екстремно', previous: '← Назад', next: 'Даље →',
-    infinity: '∞ Бесконачно', spotify: '♫ Spotify', shop: 'Продавница', account: 'Налог', settingsButton: '⚙  Подешавања',
+    infinity: '∞ Бесконачно', spotify: '♫ Spotify', shop: 'Продавница', account: 'Налог', settingsButton: '⚙  Подешавања', levelPrefix: 'Ниво',
     spotify_mode: 'Spotify режим', spotify_mode_intro: 'Подразумевана музика је Rickroll. Налепи ID песме или Spotify везу за сопствену музику.',
     spotify_track_placeholder: 'Spotify ID/веза (опционо)',
     spotify_tempo_label: 'Ручни темпо (40–500 BPM, опционо)',
@@ -266,10 +266,9 @@ const SERBIAN_LATIN = {
   ј: 'j', к: 'k', л: 'l', љ: 'lj', м: 'm', н: 'n', њ: 'nj', о: 'o', п: 'p', р: 'r',
   с: 's', т: 't', ћ: 'ć', у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'č', џ: 'dž', ш: 'š'
 };
+const toSerbianLatin = text => text.replace(/[А-Яа-яЂђЈјЉљЊњЋћЏџ]/g, char => SERBIAN_LATIN[char] || char);
 UI_TEXT['sr-Latn'] = {};
-Object.keys(UI_TEXT.sr).forEach(key => {
-  UI_TEXT['sr-Latn'][key] = UI_TEXT.sr[key].replace(/[А-Яа-яЂђЈјЉљЊњЋћЏџ]/g, char => SERBIAN_LATIN[char] || char);
-});
+Object.keys(UI_TEXT.sr).forEach(key => { UI_TEXT['sr-Latn'][key] = toSerbianLatin(UI_TEXT.sr[key]); });
 function uiText(key) {
   const language = UI_TEXT[preferences.language] ? preferences.language : 'pl';
   return UI_TEXT[language][key] || UI_TEXT.pl[key] || key;
@@ -348,6 +347,32 @@ const LEVELS = [
   { name: 'Poziom 29: Biały kanion', n: 86, k: 1.46, hz: 3, th: 3, pw: 80, reward: 380, xt: true },
   { name: 'Poziom 30: Pierścień osobliwości', n: 96, k: 1.5, hz: 3, th: 5, pw: 78, reward: 500, xt: true }
 ];
+const LEVEL_NAMES = {
+  en: [
+    'Meadow', 'Sunset', 'Night Climb', 'Mini Meadow', 'Mini Sunset', 'Mini Night', 'Snowy Path', 'Desert Sprint', 'Cosmic Leap', 'Snowdrift',
+    'Sandstorm', 'Space Station', 'Ice Chasm', 'Sandy Maze', 'Neon Storm', 'Volcano', 'Orbit', 'Black Hole', 'Mini Reef', 'Mini Thicket',
+    'Misty Forest', 'Ice Aurora', 'Ocean Depths', 'Crystal Orbit', 'Overgrown Ruins', 'Glass Cave', 'Storm Reef', 'Volcanic Anvil', 'White Canyon', 'Singularity Ring'
+  ],
+  tr: [
+    'Çayır', 'Gün Batımı', 'Gece Tırmanışı', 'Mini Çayır', 'Mini Gün Batımı', 'Mini Gece', 'Karlı Patika', 'Çöl Sprinti', 'Kozmik Atlayış', 'Kar Yığını',
+    'Kum Fırtınası', 'Uzay İstasyonu', 'Buz Uçurumu', 'Kum Labirenti', 'Neon Fırtınası', 'Yanardağ', 'Yörünge', 'Kara Delik', 'Mini Resif', 'Mini Sık Orman',
+    'Sisli Orman', 'Buzul Işıkları', 'Okyanus Derinlikleri', 'Kristal Yörünge', 'Aşırı Büyümüş Harabeler', 'Cam Mağara', 'Fırtınalı Resif', 'Yanardağ Örsü', 'Beyaz Kanyon', 'Tekillik Halkası'
+  ],
+  sr: [
+    'Ливада', 'Залазак сунца', 'Ноћни успон', 'Мини ливада', 'Мини залазак сунца', 'Мини ноћ', 'Снежна стаза', 'Пустињски спринт', 'Космички скок', 'Снежни нанос',
+    'Пешчана олуја', 'Свемирска станица', 'Ледени понор', 'Пешчани лавиринт', 'Неонска олуја', 'Вулкан', 'Орбита', 'Црна рупа', 'Мини гребен', 'Мини шикара',
+    'Магловита шума', 'Ледена поларна светлост', 'Океанска дубина', 'Кристална орбита', 'Обрасле рушевине', 'Стаклена пећина', 'Олујни гребен', 'Вулкански наковањ', 'Бели кањон', 'Прстен сингуларности'
+  ]
+};
+LEVEL_NAMES.pl = LEVELS.map(level => level.name.split(': ')[1]);
+LEVEL_NAMES['sr-Latn'] = LEVEL_NAMES.sr.map(toSerbianLatin);
+function levelName(index) {
+  const names = LEVEL_NAMES[preferences.language] || LEVEL_NAMES.pl;
+  return names[index] || LEVEL_NAMES.pl[index];
+}
+function localizedLevelTitle(index) {
+  return uiText('levelPrefix') + ' ' + (index + 1) + ': ' + levelName(index);
+}
 const dys = [-60,-45,50,-70,-40,55,-65,35,-80,-30,60,-50,40,-60,-35,70,-55,45];
 const gaps = [120,130,110,140,125,115,135,120];
 let done = LEVELS.map(() => false);
@@ -2479,7 +2504,7 @@ function drawLobby() {
     ctx.beginPath(); ctx.ellipse(x + cw / 2, y + (mobile ? 25 : 44), mobile ? 16 : 24, mobile ? 19 : 31, 0, 0, 7); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
     ctx.font = 'bold ' + (mobile ? 20 : 28) + 'px system-ui, sans-serif'; ctx.fillText(i + 1, x + cw / 2, y + (mobile ? 32 : 54));
-    ctx.font = 'bold ' + (mobile ? 12 : 15) + 'px system-ui, sans-serif'; ctx.fillText(L.name.split(': ')[1] + (done[i] ? ' ✓' : ''), x + cw / 2, y + (mobile ? 67 : 96), cw - 8);
+    ctx.font = 'bold ' + (mobile ? 12 : 15) + 'px system-ui, sans-serif'; ctx.fillText(levelName(i) + (done[i] ? ' ✓' : ''), x + cw / 2, y + (mobile ? 67 : 96), cw - 8);
     ctx.font = (mobile ? 10 : 13) + 'px system-ui, sans-serif'; ctx.fillText(L.n + ' platform · +' + L.reward + ' monet', x + cw / 2, y + (mobile ? 89 : 116), cw - 8);
     ctx.restore();
   });
@@ -2886,7 +2911,7 @@ function draw(t) {
   ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui, sans-serif';
   ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4;
   const levelTitle = lv === INFINITY_LV ? 'INFINITY' :
-    lv === SPOTIFY_LV ? '♫ ' + spotifyGameTrackId.slice(0, 8) + ' · ' + Math.round(spotifyGameBeatState().bpm) + ' BPM' : LEVELS[lv] && LEVELS[lv].name;
+    lv === SPOTIFY_LV ? '♫ ' + spotifyGameTrackId.slice(0, 8) + ' · ' + Math.round(spotifyGameBeatState().bpm) + ' BPM' : LEVELS[lv] && localizedLevelTitle(lv);
   if (lv >= 0) ctx.fillText(levelTitle || 'SPOTIFY', hudX, hudY, viewW - hudX - 16);
   ctx.shadowBlur = 0;
   if (lv >= 0) {
