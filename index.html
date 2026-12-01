@@ -23,20 +23,17 @@
   .phone-mode .b[data-k="d"] { left: 90px !important; right: auto !important; }
   .phone-mode .b[data-k="e"] { right: 16px !important; }
   .phone-mode .b[data-k="w"] { right: 90px !important; }
-  .phone-mode .b[data-k="s"] { right: 164px !important; }
   @media (max-width: 420px) {
     .phone-mode .b { width: 58px; height: 58px; }
     .phone-mode .b[data-k="a"] { left: 10px !important; }
     .phone-mode .b[data-k="d"] { left: 72px !important; }
     .phone-mode .b[data-k="e"] { right: 10px !important; }
     .phone-mode .b[data-k="w"] { right: 72px !important; }
-    .phone-mode .b[data-k="s"] { right: 134px !important; }
   }
   @media (max-width: 360px) {
     .phone-mode .b { width: 52px; height: 52px; }
     .phone-mode .b[data-k="d"] { left: 68px !important; }
     .phone-mode .b[data-k="w"] { right: 68px !important; }
-    .phone-mode .b[data-k="s"] { right: 126px !important; }
   }
   #sync, #spotify, #spotifyGame, #rickroll { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; }
   #sync[hidden], #spotify[hidden], #spotifyGame[hidden], #rickroll[hidden] { display: none; }
@@ -65,15 +62,15 @@
 <canvas id="c"></canvas>
 <div id="sync" hidden>
   <div class="card">
-    <h2>Konto i przenoszenie postępu</h2>
-    <p><b>Kod</b></p>
-    <div class="row"><input id="skod" placeholder="Wpisz kod"><button id="skodgo">Użyj kodu</button></div>
+    <h2 data-i18n="syncTitle">Konto i przenoszenie postępu</h2>
+    <p><b data-i18n="codeLabel">Kod</b></p>
+    <div class="row"><input id="skod" data-i18n-placeholder="codePlaceholder" placeholder="Wpisz kod"><button id="skodgo" data-i18n="redeemCode">Użyj kodu</button></div>
     <p id="sstat"></p>
-    <p>Na tym samym koncie Claude postęp synchronizuje się sam między komputerem a telefonem. Gdy to nie działa, przenieś postęp kodem: na jednym urządzeniu kliknij „Pokaż kod”, na drugim wklej go i kliknij „Wczytaj kod”.</p>
-    <textarea id="scode" rows="4" placeholder="Tu pojawi się kod albo wklej kod z drugiego urządzenia"></textarea>
-    <div class="row"><button id="sgen">Pokaż kod</button><button id="scopy">Kopiuj</button><button id="sload">Wczytaj kod</button></div>
+    <p data-i18n="syncHelp">Na tym samym koncie Claude postęp synchronizuje się sam między komputerem a telefonem. Gdy to nie działa, przenieś postęp kodem: na jednym urządzeniu kliknij „Pokaż kod”, na drugim wklej go i kliknij „Wczytaj kod”.</p>
+    <textarea id="scode" data-i18n-placeholder="syncCodePlaceholder" rows="4" placeholder="Tu pojawi się kod albo wklej kod z drugiego urządzenia"></textarea>
+    <div class="row"><button id="sgen" data-i18n="showCode">Pokaż kod</button><button id="scopy" data-i18n="copyCode">Kopiuj</button><button id="sload" data-i18n="loadCode">Wczytaj kod</button></div>
     <p id="smsg"></p>
-    <div class="row"><button id="sclose">Zamknij</button></div>
+    <div class="row"><button id="sclose" data-i18n="close">Zamknij</button></div>
   </div>
 </div>
 <div id="rickroll" hidden>
@@ -120,7 +117,6 @@
 <button class="b" style="left:84px" data-k="d">D</button>
 <button class="b" style="right:152px" data-k="e" id="be" title="Dash">E</button>
 <button class="b" style="right:16px" data-k="w">W</button>
-<button class="b" style="right:84px" data-k="s" title="Szybszy spadek">↓</button>
 <script>
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const WORLD_H = 600, FLOOR = 520, LAVA = 575;
@@ -145,7 +141,13 @@ const UI_TEXT = {
     lobby: 'LOBBY', settings: 'USTAWIENIA', back: '← Lobby', textures: 'Jakość tekstur',
     ultra: 'ULTRA · szczegółowe', standard: 'Standardowa · oszczędza baterię', ultraShort: 'Tekstury: ULTRA', standardShort: 'Tekstury: standardowe',
     textureHelp: 'ULTRA dodaje detale świata, platform i skinów.', phone: 'Tryb telefonu', auto: 'Auto', on: 'Włączony', off: 'Wyłączony',
-    phoneHelp: 'Dopasowuje lobby i duże przyciski dotykowe.', controls: 'W grze: ◀ ▶ ruch · SKOK · DASH · ↓ spadek',
+    phoneHelp: 'Dopasowuje lobby i duże przyciski dotykowe.', controls: 'W grze: ◀ ▶ ruch · SKOK · DASH · szybki spadek zawsze',
+    crateColors: 'Skrzynka kolorów', crateHats: 'Skrzynka czapek', cratePremium: 'Skrzynka premium', crateCase: 'Skrzynka Case Hardened',
+    sourceDefault: 'domyślny', sourceHtmlCode: 'kod HTML', codeButton: 'Kody',
+    syncTitle: 'Konto i przenoszenie postępu', codeLabel: 'Kod', codePlaceholder: 'Wpisz kod', redeemCode: 'Użyj kodu',
+    syncCodePlaceholder: 'Tu pojawi się kod albo wklej kod z drugiego urządzenia', showCode: 'Pokaż kod',
+    syncHelp: 'Na tym samym koncie Claude postęp synchronizuje się sam między urządzeniami. Jeśli to nie działa, kliknij „Pokaż kod” na jednym urządzeniu, a na drugim wklej kod i kliknij „Wczytaj kod”.',
+    copyCode: 'Kopiuj', loadCode: 'Wczytaj kod',
     saved: 'Ustawienia zapisują się na tym urządzeniu.', language: 'Język',     spotifyConnected: 'Galaxy · Spotify połączono', completed: 'ukończonych map',
     spotifyOptional: 'Spotify dla Galaxy (opcjonalne)', spotifySmallConnected: 'Galaxy · połączono', spotifySmall: 'Spotify · Galaxy',
     short: 'Krótkie', long: 'Długie', extreme: 'Ekstremalne', previous: '← Wstecz', next: 'Dalej →',
@@ -169,7 +171,13 @@ const UI_TEXT = {
     lobby: 'LOBBY', settings: 'SETTINGS', back: '← Lobby', textures: 'Texture quality',
     ultra: 'ULTRA · detailed', standard: 'Standard · saves battery', ultraShort: 'Textures: ULTRA', standardShort: 'Textures: standard',
     textureHelp: 'ULTRA adds detail to the world, platforms, and skins.', phone: 'Mobile mode', auto: 'Auto', on: 'On', off: 'Off',
-    phoneHelp: 'Adapts the lobby and large touch controls.', controls: 'In game: ◀ ▶ move · JUMP · DASH · ↓ drop',
+    phoneHelp: 'Adapts the lobby and large touch controls.', controls: 'In game: ◀ ▶ move · JUMP · DASH · fast fall always on',
+    crateColors: 'Color Crate', crateHats: 'Hat Crate', cratePremium: 'Premium Crate', crateCase: 'Case Hardened Crate',
+    sourceDefault: 'Default', sourceHtmlCode: 'HTML code', codeButton: 'Codes',
+    syncTitle: 'Account and progress transfer', codeLabel: 'Code', codePlaceholder: 'Enter code', redeemCode: 'Redeem code',
+    syncCodePlaceholder: 'A code will appear here, or paste one from another device', showCode: 'Show code',
+    syncHelp: 'Progress syncs automatically between devices signed in to the same Claude account. If it does not, click “Show code” on one device, then paste it on the other and click “Load code”.',
+    copyCode: 'Copy', loadCode: 'Load code',
     saved: 'Settings are saved on this device.', language: 'Language',     spotifyConnected: 'Galaxy · Spotify connected', completed: 'maps completed',
     spotifyOptional: 'Spotify for Galaxy (optional)', spotifySmallConnected: 'Galaxy · connected', spotifySmall: 'Spotify · Galaxy',
     short: 'Short', long: 'Long', extreme: 'Extreme', previous: '← Back', next: 'Next →',
@@ -193,7 +201,13 @@ const UI_TEXT = {
     lobby: 'LOBİ', settings: 'AYARLAR', back: '← Lobi', textures: 'Doku kalitesi',
     ultra: 'ULTRA · ayrıntılı', standard: 'Standart · pil tasarrufu', ultraShort: 'Dokular: ULTRA', standardShort: 'Dokular: standart',
     textureHelp: 'ULTRA; dünyaya, platformlara ve görünümlere ayrıntı ekler.', phone: 'Telefon modu', auto: 'Otomatik', on: 'Açık', off: 'Kapalı',
-    phoneHelp: 'Lobiyi ve büyük dokunmatik düğmeleri uyarlar.', controls: 'Oyunda: ◀ ▶ hareket · ZIPLA · DASH · ↓ düş',
+    phoneHelp: 'Lobiyi ve büyük dokunmatik düğmeleri uyarlar.', controls: 'Oyunda: ◀ ▶ hareket · ZIPLA · DASH · hızlı düşüş sürekli açık',
+    crateColors: 'Renk Kasası', crateHats: 'Şapka Kasası', cratePremium: 'Premium Kasa', crateCase: 'Case Hardened Kasası',
+    sourceDefault: 'Varsayılan', sourceHtmlCode: 'HTML kodu', codeButton: 'Kodlar',
+    syncTitle: 'Hesap ve ilerleme aktarımı', codeLabel: 'Kod', codePlaceholder: 'Kod gir', redeemCode: 'Kodu kullan',
+    syncCodePlaceholder: 'Kod burada görünür veya başka bir cihazdan yapıştır', showCode: 'Kodu göster',
+    syncHelp: 'Aynı Claude hesabına giriş yaptığın cihazlarda ilerlemen otomatik eşitlenir. Olmazsa bir cihazda “Kodu göster”e, diğerinde kodu yapıştırıp “Kodu yükle”ye bas.',
+    copyCode: 'Kopyala', loadCode: 'Kodu yükle',
     saved: 'Ayarlar bu cihaza kaydedilir.', language: 'Dil', spotifyConnected: 'Galaxy · Spotify bağlı',
     spotifyOptional: 'Galaxy için Spotify (isteğe bağlı)', spotifySmallConnected: 'Galaxy · bağlı', spotifySmall: 'Spotify · Galaxy', completed: 'harita tamamlandı',
     short: 'Kısa', long: 'Uzun', extreme: 'Ekstrem', previous: '← Geri', next: 'İleri →',
@@ -217,7 +231,13 @@ const UI_TEXT = {
     lobby: 'ЛОБИ', settings: 'ПОДЕШАВАЊА', back: '← Лоби', textures: 'Квалитет текстура',
     ultra: 'ULTRA · детаљно', standard: 'Стандардно · штеди батерију', ultraShort: 'Текстуре: ULTRA', standardShort: 'Текстуре: стандардне',
     textureHelp: 'ULTRA додаје детаље свету, платформама и скиновима.', phone: 'Режим телефона', auto: 'Аутоматски', on: 'Укључен', off: 'Искључен',
-    phoneHelp: 'Прилагођава лоби и велика дугмад на додир.', controls: 'У игри: ◀ ▶ кретање · СКОК · DASH · ↓ пад',
+    phoneHelp: 'Прилагођава лоби и велика дугмад на додир.', controls: 'У игри: ◀ ▶ кретање · СКОК · DASH · бржи пад увек укључен',
+    crateColors: 'Кутија боја', crateHats: 'Кутија шешира', cratePremium: 'Премијум кутија', crateCase: 'Case Hardened кутија',
+    sourceDefault: 'подразумевано', sourceHtmlCode: 'HTML код', codeButton: 'Кодови',
+    syncTitle: 'Налог и пренос напретка', codeLabel: 'Код', codePlaceholder: 'Унеси код', redeemCode: 'Искористи код',
+    syncCodePlaceholder: 'Код ће се појавити овде или налепи код са другог уређаја', showCode: 'Прикажи код',
+    syncHelp: 'Напредак се аутоматски синхронизује на уређајима пријављеним на исти Claude налог. Ако не ради, кликни на „Прикажи код” на једном уређају, затим налепи код на другом и кликни на „Учитај код”.',
+    copyCode: 'Копирај', loadCode: 'Учитај код',
     saved: 'Подешавања се чувају на овом уређају.', language: 'Језик', spotifyConnected: 'Galaxy · Spotify повезан',
     spotifyOptional: 'Spotify за Galaxy (опционо)', spotifySmallConnected: 'Galaxy · повезан', spotifySmall: 'Spotify · Galaxy', completed: 'завршених мапа',
     short: 'Кратко', long: 'Дуго', extreme: 'Екстремно', previous: '← Назад', next: 'Даље →',
@@ -272,7 +292,7 @@ function applyPreferences() {
   const mobile = phoneMode();
   document.body.classList.toggle('phone-mode', mobile);
   const jumpLabel = preferences.language === 'en' ? 'JUMP' : preferences.language === 'tr' ? 'ZIPLA' : preferences.language === 'sr' ? 'СКОК' : 'SKOK';
-  const labels = mobile ? { a: '◀', d: '▶', e: 'DASH', w: jumpLabel, s: '↓' } : { a: 'A', d: 'D', e: 'E', w: 'W', s: '↓' };
+  const labels = mobile ? { a: '◀', d: '▶', e: 'DASH', w: jumpLabel } : { a: 'A', d: 'D', e: 'E', w: 'W' };
   document.querySelectorAll('button[data-k]').forEach(button => { button.textContent = labels[button.dataset.k]; });
 }
 function savePreferences() {
@@ -365,6 +385,7 @@ let spotifyEmbedPosition = 0, spotifyEmbedUpdatedAt = 0, spotifyEmbedPlaying = f
 const SPOTIFY_GAME_BPM = 120;
 const MAX_TRAIL_POINTS = 24;
 const MAX_CUSTOM_TRAIL_POINTS = 16;
+const MAX_RGB_TRAIL_POINTS = 24;
 let spotifyRun = { nextBeat: 0, nextX: 530, lastY: 440, platformCount: 1, lastSafePlatform: null };
 const GENERATED_PLATFORMS_AHEAD = 2;
 const GENERATED_SPOTIFY_PLATFORMS_AHEAD = 8;
@@ -1292,6 +1313,7 @@ function endInfinity() {
 }
 
 function update(dt) {
+  keys['s'] = true;
   if (lv < 0) { cam = 0; return; } // lobby: tylko mysz
   jellyImpact = Math.max(0, jellyImpact - .065 * dt);
   if (lv === INFINITY_LV) {
@@ -1333,9 +1355,10 @@ function update(dt) {
   } else if (save.skin === 'rgb' && horizontalInput) {
     trail.push({ type: 'rgb', x: p.x, y: p.y, a: .9, hue: (NOW / 8) % 360, face });
   } else if (dashT > 0) {
-    trail.push({ x: p.x, y: p.y, a: .75, hue: (NOW / 8) % 360, face });
+    trail.push({ type: 'dash', x: p.x, y: p.y, a: .75, hue: (NOW / 8) % 360, face });
   }
-  const maxTrailPoints = save.skin === 'rgb' || save.skin === 'printstream' ? MAX_CUSTOM_TRAIL_POINTS : MAX_TRAIL_POINTS;
+  const maxTrailPoints = save.skin === 'rgb' ? MAX_RGB_TRAIL_POINTS :
+    save.skin === 'printstream' ? MAX_CUSTOM_TRAIL_POINTS : MAX_TRAIL_POINTS;
   if (trail.length > maxTrailPoints) trail.splice(0, trail.length - maxTrailPoints);
   p.onGround = false;
 
@@ -1599,7 +1622,7 @@ function compareRarity(a, b) {
 }
 const sortByRarity = items => items.slice().sort(compareRarity);
 let NOW = 0;
-const SRC = { s: 'skrzynka kolorów', p: 'skrzynka premium', c: 'Case Hardened', h: 'skrzynka czapek', d: 'domyślny', x: 'kod HTML' };
+const SRC = { s: 'crateColors', p: 'cratePremium', c: 'crateCase', h: 'crateHats', d: 'sourceDefault', x: 'sourceHtmlCode' };
 const SKINS = [
   { id: 'red', n: 'Czerwony', r: 'c', t: 's', c: 'd', c1: '#dc3232' },
   { id: 'blue', n: 'Niebieski', r: 'c', t: 's', c: 's', c1: '#2f6fdc' },
@@ -1689,10 +1712,10 @@ HATS.push(
 HATS.forEach(h => { h.c = 'h'; });
 try { localStorage.setItem('pk_save', JSON.stringify(save)); } catch (e) {}
 const CRATES = {
-  s: { name: 'Skrzynka kolorów', price: 40, col: '#3b6fb6', info: 'kolory, gradienty i wzory' },
-  h: { name: 'Skrzynka czapek', price: 40, col: '#9a5a2b', info: 'czapki' },
-  p: { name: 'Skrzynka premium', price: 100, col: '#6a3fb0', info: 'Doppler, Fade, Contraband: Printstream, Howl i RGB' },
-  c: { name: 'Case Hardened', price: 70, col: '#1f4fa8', info: 'losowy wzór między żółtym a niebieskim (im więcej niebieskiego, tym rzadszy)' }
+  s: { nameKey: 'crateColors', price: 40, col: '#3b6fb6', info: 'kolory, gradienty i wzory' },
+  h: { nameKey: 'crateHats', price: 40, col: '#9a5a2b', info: 'czapki' },
+  p: { nameKey: 'cratePremium', price: 100, col: '#6a3fb0', info: 'Doppler, Fade, Contraband: Printstream, Howl i RGB' },
+  c: { nameKey: 'crateCase', price: 70, col: '#1f4fa8', info: 'losowy wzór między żółtym a niebieskim (im więcej niebieskiego, tym rzadszy)' }
 };
 function strHash(str) { let h = 2166136261; for (const ch of str) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 function rng(seed) {
@@ -2321,13 +2344,14 @@ function drawBlock(x, y, w, h, sk, d, glowScale = 1) {
     ctx.moveTo(x, y); ctx.lineTo(x + d, y - d * .8); ctx.lineTo(x + w + d, y - d * .8); ctx.lineTo(x + w, y); ctx.fill();
     ctx.fillStyle = '#010203'; ctx.beginPath();
     ctx.moveTo(x + w, y); ctx.lineTo(x + w + d, y - d * .8); ctx.lineTo(x + w + d, y + h - d * .8); ctx.lineTo(x + w, y + h); ctx.fill();
-    const rainbow = ctx.createLinearGradient(x, y, x + w, y + h);
-    rainbow.addColorStop(0, '#ff3158'); rainbow.addColorStop(.2, '#ffb52e');
-    rainbow.addColorStop(.4, '#aaff37'); rainbow.addColorStop(.6, '#26e7d2');
-    rainbow.addColorStop(.8, '#397bff'); rainbow.addColorStop(1, '#e34bff');
+    const hue = (NOW / 24) % 360, rainbow = ctx.createLinearGradient(x, y, x + w, y + h);
+    for (let i = 0; i <= 6; i++) rainbow.addColorStop(i / 6, 'hsl(' + ((hue + i * 60) % 360) + ',100%,62%)');
     ctx.strokeStyle = rainbow; ctx.lineWidth = Math.max(1.2, Math.min(w, h) * .065);
-    ctx.shadowColor = '#c23dff'; ctx.shadowBlur = Math.min(4, Math.max(1, w * .08));
+    ctx.shadowColor = 'hsl(' + hue + ',100%,62%)'; ctx.shadowBlur = Math.min(8, Math.max(2, w * .16));
     ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, w - ctx.lineWidth, h - ctx.lineWidth);
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255,255,255,.62)'; ctx.lineWidth = Math.max(.65, Math.min(w, h) * .025);
+    ctx.strokeRect(x + ctx.lineWidth, y + ctx.lineWidth, w - ctx.lineWidth * 2, h - ctx.lineWidth * 2);
     ctx.beginPath();
     ctx.moveTo(x, y); ctx.lineTo(x + d, y - d * .8); ctx.lineTo(x + w + d, y - d * .8); ctx.lineTo(x + w, y);
     ctx.moveTo(x + w, y); ctx.lineTo(x + w + d, y - d * .8); ctx.lineTo(x + w + d, y + h - d * .8); ctx.lineTo(x + w, y + h);
@@ -2539,7 +2563,7 @@ function grid(label, y, items, owned, eq, drawItem, pick, cols, tileSize) {
     const x = x0 + (i % cols) * (t + g), yy = y + Math.floor(i / cols) * (t + g);
     const has = it.id === null || owned.includes(it.id), idx = cards.length;
     cards.push({ x, y: yy, w: t, h: t, fn: () => { if (has) { pick(it.id); persist(); } },
-      tip: it.n + (it.r ? ' · ' + R[it.r][0] : '') + (it.c ? ' · ' + SRC[it.c] : '') + (has ? '' : ' (niezdobyte)') });
+      tip: it.n + (it.r ? ' · ' + R[it.r][0] : '') + (it.c ? ' · ' + uiText(SRC[it.c]) : '') + (has ? '' : ' (niezdobyte)') });
     ctx.fillStyle = 'rgba(20,24,40,.55)'; ctx.fillRect(x, yy, t, t);
     drawItem(it, x, yy);
     if (!has) { ctx.fillStyle = 'rgba(15,18,30,.6)'; ctx.fillRect(x, yy, t, t); }
@@ -2552,14 +2576,15 @@ function drawShop() {
   const ids = ['s', 'h', 'p', 'c'], gap = 8, cw = Math.min(140, (viewW - 40 - (ids.length - 1) * gap) / ids.length), x0 = (viewW - (ids.length * cw + (ids.length - 1) * gap)) / 2, cx = viewW / 2;
   title('SKLEP', 62, 44);
   btn(12, 20, 84, 36, '← Lobby', () => load(-1), '#3a3f5a', 14);
-  btn(viewW - 96, 20, 84, 36, 'Kody', openSync, '#2e6b8a', 14);
+  btn(viewW - 96, 20, 84, 36, uiText('codeButton'), openSync, '#2e6b8a', 14);
   coinHud(20, 88);
   ids.forEach((kind, i) => {
     const C = CRATES[kind], x = x0 + i * (cw + gap), idx = cards.length, ok = save.coins >= C.price;
-    cards.push({ x, y: 112, w: cw, h: 160, tip: C.name + ' (' + C.price + ' monet): ' + C.info, fn: () => openCrate(kind) });
+    const crateName = uiText(C.nameKey);
+    cards.push({ x, y: 112, w: cw, h: 160, tip: crateName + ' (' + C.price + ' monet): ' + C.info, fn: () => openCrate(kind) });
     crateArt(kind, x, 128, cw, C.col, hover === idx && ok);
     ctx.textAlign = 'center'; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4;
-    ctx.fillStyle = '#fff'; ctx.font = 'bold ' + (cw < 120 ? 11 : 13) + 'px system-ui, sans-serif'; ctx.fillText(C.name, x + cw / 2, 244, cw - 6);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold ' + (cw < 120 ? 11 : 13) + 'px system-ui, sans-serif'; ctx.fillText(crateName, x + cw / 2, 244, cw - 6);
     ctx.shadowBlur = 0; coinIcon(x + cw / 2 - 20, 260, 8);
     ctx.fillStyle = ok ? '#fff' : '#ff8a80'; ctx.textAlign = 'left'; ctx.font = 'bold 16px system-ui, sans-serif'; ctx.fillText(C.price, x + cw / 2 - 8, 266);
   });
@@ -2786,27 +2811,41 @@ function draw(t) {
     if (tr.type === 'rgb') {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = tr.a * .72;
+      ctx.globalAlpha = tr.a * .78;
       const direction = tr.face || face, edge = tr.x + (direction > 0 ? 0 : p.w);
-      const length = p.w * (1.1 + tr.a * 2.4), centerY = tr.y + p.h * .5;
-      for (let i = 0; i < 3; i++) {
-        const color = 'hsl(' + ((tr.hue + i * 120) % 360) + ',100%,' + (58 + i * 5) + '%)';
-        const offset = (i - 1) * p.h * .2;
-        ctx.strokeStyle = color; ctx.fillStyle = color;
-        ctx.shadowBlur = 0;
-        ctx.lineWidth = Math.max(1.2, p.w * (.045 + i * .006));
-        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        ctx.beginPath(); ctx.moveTo(edge, centerY + offset);
-        ctx.bezierCurveTo(edge - direction * length * .28, centerY + offset - p.h * .12,
-          edge - direction * length * .62, centerY + offset + p.h * .13,
-          edge - direction * length, centerY + offset - p.h * .04);
-        ctx.stroke();
-        const shardX = edge - direction * length * (.5 + i * .12), shardY = centerY + offset;
-        ctx.beginPath(); ctx.moveTo(shardX, shardY - 2); ctx.lineTo(shardX + direction * 3, shardY);
-        ctx.lineTo(shardX, shardY + 2); ctx.lineTo(shardX - direction * 2, shardY); ctx.closePath(); ctx.fill();
-      }
+      const length = p.w * (2.4 + tr.a * 3.8), centerY = tr.y + p.h * .52;
+      const endX = edge - direction * length, hue = tr.hue || 0;
+      const ribbon = ctx.createLinearGradient(edge, centerY, endX, centerY);
+      [0, .22, .46, .7, 1].forEach((stop, i) => ribbon.addColorStop(stop,
+        'hsla(' + ((hue + i * 78) % 360) + ',100%,' + (62 + (i % 2) * 8) + '%,' + (1 - stop) + ')'));
+      const wave = Math.sin(NOW / 90 + hue) * p.h * .035;
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.strokeStyle = ribbon; ctx.shadowColor = 'hsl(' + hue + ',100%,65%)';
+      ctx.shadowBlur = Math.max(8, p.w * .38); ctx.lineWidth = Math.max(4, p.w * .24);
+      ctx.beginPath(); ctx.moveTo(edge, centerY);
+      ctx.bezierCurveTo(edge - direction * length * .32, centerY - wave,
+        edge - direction * length * .7, centerY + wave, endX, centerY);
+      ctx.stroke();
+      ctx.shadowBlur = 0; ctx.lineWidth = Math.max(1.5, p.w * .07);
+      ctx.strokeStyle = 'rgba(255,255,255,.82)'; ctx.stroke();
       ctx.restore();
       continue;
+    }
+    if (tr.type === 'dash') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = tr.a * .58;
+      const direction = tr.face || face, edge = tr.x + (direction > 0 ? 0 : p.w);
+      const centerY = tr.y + p.h * .52, endX = edge - direction * p.w * 3.8;
+      const hue = tr.hue || 0, streak = ctx.createLinearGradient(edge, centerY, endX, centerY);
+      streak.addColorStop(0, 'hsla(' + hue + ',100%,78%,.95)');
+      streak.addColorStop(.35, 'hsla(' + ((hue + 55) % 360) + ',100%,65%,.72)');
+      streak.addColorStop(1, 'hsla(' + ((hue + 130) % 360) + ',100%,60%,0)');
+      ctx.strokeStyle = streak; ctx.lineCap = 'round';
+      ctx.shadowColor = 'hsl(' + hue + ',100%,65%)'; ctx.shadowBlur = 12;
+      ctx.lineWidth = Math.max(3, p.h * .16);
+      ctx.beginPath(); ctx.moveTo(edge, centerY); ctx.lineTo(endX, centerY); ctx.stroke();
+      ctx.restore();
     }
     ctx.globalAlpha = tr.a * .7;
     if (mySkin.id === 'galaxy') {
