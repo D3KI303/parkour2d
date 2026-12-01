@@ -57,6 +57,7 @@
   #spotifyPlayer { position: fixed; z-index: 5; top: calc(env(safe-area-inset-top, 0px) + 62px); left: 50%; transform: translateX(-50%); width: min(352px, calc(100vw - 24px)); }
   #spotifyPlayer[hidden] { display: none; }
   #spotifyPlayer iframe { display: block; width: 100%; height: 152px; border: 0; border-radius: 12px; }
+  #spotifyPlayer iframe.spotify-rickroll { height: auto; aspect-ratio: 16 / 9; }
   #spotifyPlayerStatus { margin: 4px; color: #fff; font: 12px system-ui, sans-serif; text-align: center; text-shadow: 0 1px 3px #000; }
 </style>
 </head>
@@ -84,16 +85,16 @@
 </div>
 <div id="spotifyGame" hidden>
   <div class="card">
-    <h2>Tryb Spotify</h2>
-    <p>Wklej ID utworu lub jego link. Logowanie do Spotify nie jest potrzebne — link posłuży jako kod trasy.</p>
-    <input id="spotifyTrackInput" placeholder="ID utworu albo link Spotify" autocomplete="off">
-    <label for="spotifyTempoInput">Ręczne tempo (40–500 BPM, opcjonalnie)</label>
-    <input id="spotifyTempoInput" type="number" min="40" max="500" step="1" placeholder="Automatycznie (domyślnie 120)">
-    <p>Wpisane tempo nadpisze tempo Spotify i steruje rytmem generowania trasy oraz ruchem postaci.</p>
-    <p><b>Gdzie znaleźć kod:</b> w Spotify otwórz utwór, naciśnij ⋮ → Udostępnij → Kopiuj link do utworu. Wklej cały link albo skopiuj fragment po <code>/track/</code> (przed znakiem <code>?</code>).</p>
+    <h2 data-i18n="spotify_mode">Tryb Spotify</h2>
+    <p data-i18n="spotify_mode_intro">Domyślnie gra Rickroll. Wklej ID utworu lub link Spotify, aby użyć własnej muzyki.</p>
+    <input id="spotifyTrackInput" data-i18n-placeholder="spotify_track_placeholder" placeholder="Opcjonalny ID lub link Spotify — puste pole odtwarza Rickroll" autocomplete="off">
+    <label for="spotifyTempoInput" data-i18n="spotify_tempo_label">Ręczne tempo (40–500 BPM, opcjonalnie)</label>
+    <input id="spotifyTempoInput" type="number" min="40" max="500" step="1" data-i18n-placeholder="spotify_tempo_placeholder" placeholder="Automatycznie (domyślnie 120)">
+    <p data-i18n="spotify_tempo_help">Tempo steruje rytmem generowania trasy i ruchem postaci. Domyślne tempo to 120 BPM.</p>
+    <p data-i18n="spotify_track_help"><b>Własny utwór:</b> w Spotify skopiuj link do utworu i wklej go powyżej. Logowanie do Spotify nie jest potrzebne.</p>
     <p id="spotifyGameStatus" aria-live="polite"></p>
-    <div class="row"><button id="spotifyGameStart">Graj</button><button id="spotifyGameClose">Zamknij</button></div>
-    <p>Poruszaj się A/D lub przyciskami na ekranie — postać przyspiesza na uderzeniu i zwalnia między nimi. Bez ręcznego tempa gra użyje tempa Spotify, jeśli jest dostępne; w przeciwnym razie przyjmie 120 BPM. Poczekaj na komunikat „Odtwarzacz gotowy”, wtedy „Graj” uruchomi muzykę bezpośrednio. Jeśli przeglądarka mimo to zablokuje autoodtwarzanie, kliknij ▶ w odtwarzaczu.</p>
+    <div class="row"><button id="spotifyGameStart" data-i18n="play">Graj</button><button id="spotifyGameClose" data-i18n="close">Zamknij</button></div>
+    <p data-i18n="spotify_controls_help">Poruszaj się A/D lub przyciskami na ekranie. Jeśli muzyka nie ruszy automatycznie, kliknij ▶ w odtwarzaczu.</p>
   </div>
 </div>
 <div id="spotifyPlayer" hidden>
@@ -125,7 +126,7 @@ const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const WORLD_H = 600, FLOOR = 520, LAVA = 575;
 let s = 1, viewW = 800, pixelRatio = 1;
 function resize() {
-  pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+  pixelRatio = Math.min(window.devicePixelRatio || 1, 1.25);
   cv.width = innerWidth * pixelRatio; cv.height = innerHeight * pixelRatio;
   s = cv.height / WORLD_H; viewW = cv.width / s;
 }
@@ -136,8 +137,133 @@ try {
   if (savedPreferences && typeof savedPreferences === 'object') preferences = { ...preferences, ...savedPreferences };
 } catch (e) {}
 if (!['auto', 'on', 'off'].includes(preferences.phone)) preferences.phone = 'auto';
+if (!['pl', 'en', 'tr', 'sr', 'sr-Latn'].includes(preferences.language)) preferences.language = 'pl';
 preferences.textures = preferences.textures !== false;
 delete preferences.jelly;
+const UI_TEXT = {
+  pl: {
+    lobby: 'LOBBY', settings: 'USTAWIENIA', back: '← Lobby', textures: 'Jakość tekstur',
+    ultra: 'ULTRA · szczegółowe', standard: 'Standardowa · oszczędza baterię', ultraShort: 'Tekstury: ULTRA', standardShort: 'Tekstury: standardowe',
+    textureHelp: 'ULTRA dodaje detale świata, platform i skinów.', phone: 'Tryb telefonu', auto: 'Auto', on: 'Włączony', off: 'Wyłączony',
+    phoneHelp: 'Dopasowuje lobby i duże przyciski dotykowe.', controls: 'W grze: ◀ ▶ ruch · SKOK · DASH · ↓ spadek',
+    saved: 'Ustawienia zapisują się na tym urządzeniu.', language: 'Język',     spotifyConnected: 'Galaxy · Spotify połączono', completed: 'ukończonych map',
+    spotifyOptional: 'Spotify dla Galaxy (opcjonalne)', spotifySmallConnected: 'Galaxy · połączono', spotifySmall: 'Spotify · Galaxy',
+    short: 'Krótkie', long: 'Długie', extreme: 'Ekstremalne', previous: '← Wstecz', next: 'Dalej →',
+    infinity: '∞ Infinity', spotify: '♫ Spotify', shop: 'Sklep', account: 'Konto / telefon', settingsButton: '⚙  Ustawienia',
+    spotify_mode: 'Tryb Spotify', spotify_mode_intro: 'Domyślnie gra Rickroll. Wklej ID utworu lub link Spotify, aby użyć własnej muzyki.',
+    spotify_track_placeholder: 'ID/link Spotify (opcjonalnie)',
+    spotify_tempo_label: 'Ręczne tempo (40–500 BPM, opcjonalnie)',
+    spotify_tempo_placeholder: 'Automatycznie (domyślnie 120)',
+    spotify_tempo_help: 'Tempo steruje rytmem generowania trasy i ruchem postaci. Domyślne tempo to 120 BPM.',
+    spotify_track_help: 'Własny utwór: skopiuj link Spotify i wklej go powyżej. Logowanie do Spotify nie jest potrzebne.',
+    spotify_controls_help: 'Poruszaj się A/D lub przyciskami na ekranie. Jeśli muzyka nie ruszy automatycznie, kliknij ▶ w odtwarzaczu.',
+    play: 'Graj', close: 'Zamknij', spotify_default_status: 'Gotowe — domyślną muzyką jest Rickroll. Tempo: 120 BPM.',
+    spotify_invalid: 'Nieprawidłowy link Spotify. Wklej poprawny link lub zostaw pole puste, aby użyć Rickrolla.',
+    spotify_tempo_invalid: 'Tempo musi być liczbą całkowitą od 40 do 500 BPM.',
+    spotify_rickroll_status: 'Odtwarzanie Rickrolla. Jeśli przeglądarka zablokuje autoodtwarzanie, kliknij ▶.',
+    spotify_loading: 'Przygotowuję odtwarzacz Spotify…', spotify_ready: 'Odtwarzacz gotowy — kliknij „Graj”, aby uruchomić muzykę.',
+    spotify_track_loading: 'Ładowanie utworu…', spotify_playing: 'Utwór gra w tle.', spotify_paused: 'Utwór wstrzymany — kliknij ▶, aby wznowić.',
+    spotify_failed: 'Nie udało się przygotować Spotify. Możesz rozpocząć bez muzyki albo spróbować ponownie.'
+  },
+  en: {
+    lobby: 'LOBBY', settings: 'SETTINGS', back: '← Lobby', textures: 'Texture quality',
+    ultra: 'ULTRA · detailed', standard: 'Standard · saves battery', ultraShort: 'Textures: ULTRA', standardShort: 'Textures: standard',
+    textureHelp: 'ULTRA adds detail to the world, platforms, and skins.', phone: 'Mobile mode', auto: 'Auto', on: 'On', off: 'Off',
+    phoneHelp: 'Adapts the lobby and large touch controls.', controls: 'In game: ◀ ▶ move · JUMP · DASH · ↓ drop',
+    saved: 'Settings are saved on this device.', language: 'Language',     spotifyConnected: 'Galaxy · Spotify connected', completed: 'maps completed',
+    spotifyOptional: 'Spotify for Galaxy (optional)', spotifySmallConnected: 'Galaxy · connected', spotifySmall: 'Spotify · Galaxy',
+    short: 'Short', long: 'Long', extreme: 'Extreme', previous: '← Back', next: 'Next →',
+    infinity: '∞ Infinity', spotify: '♫ Spotify', shop: 'Shop', account: 'Account / phone', settingsButton: '⚙  Settings',
+    spotify_mode: 'Spotify mode', spotify_mode_intro: 'Rickroll plays by default. Paste a Spotify track ID or link to use your own music.',
+    spotify_track_placeholder: 'Spotify track ID/link (optional)',
+    spotify_tempo_label: 'Manual tempo (40–500 BPM, optional)',
+    spotify_tempo_placeholder: 'Automatic (default 120)',
+    spotify_tempo_help: 'Tempo controls route generation and character movement. The default is 120 BPM.',
+    spotify_track_help: 'Your own track: copy its Spotify link and paste it above. Spotify sign-in is not required.',
+    spotify_controls_help: 'Move with A/D or the on-screen buttons. If playback does not start, click ▶ in the player.',
+    play: 'Play', close: 'Close', spotify_default_status: 'Ready — Rickroll is the default music. Tempo: 120 BPM.',
+    spotify_invalid: 'Invalid Spotify link. Paste a valid link or leave the field blank to use Rickroll.',
+    spotify_tempo_invalid: 'Tempo must be a whole number from 40 to 500 BPM.',
+    spotify_rickroll_status: 'Playing Rickroll. If autoplay is blocked, click ▶ in the player.',
+    spotify_loading: 'Preparing Spotify player…', spotify_ready: 'Player ready — click “Play” to start the music.',
+    spotify_track_loading: 'Loading track…', spotify_playing: 'Track playing in the background.', spotify_paused: 'Track paused — click ▶ to resume.',
+    spotify_failed: 'Could not prepare Spotify. You can start without music or try again.'
+  },
+  tr: {
+    lobby: 'LOBİ', settings: 'AYARLAR', back: '← Lobi', textures: 'Doku kalitesi',
+    ultra: 'ULTRA · ayrıntılı', standard: 'Standart · pil tasarrufu', ultraShort: 'Dokular: ULTRA', standardShort: 'Dokular: standart',
+    textureHelp: 'ULTRA; dünyaya, platformlara ve görünümlere ayrıntı ekler.', phone: 'Telefon modu', auto: 'Otomatik', on: 'Açık', off: 'Kapalı',
+    phoneHelp: 'Lobiyi ve büyük dokunmatik düğmeleri uyarlar.', controls: 'Oyunda: ◀ ▶ hareket · ZIPLA · DASH · ↓ düş',
+    saved: 'Ayarlar bu cihaza kaydedilir.', language: 'Dil', spotifyConnected: 'Galaxy · Spotify bağlı',
+    spotifyOptional: 'Galaxy için Spotify (isteğe bağlı)', spotifySmallConnected: 'Galaxy · bağlı', spotifySmall: 'Spotify · Galaxy', completed: 'harita tamamlandı',
+    short: 'Kısa', long: 'Uzun', extreme: 'Ekstrem', previous: '← Geri', next: 'İleri →',
+    infinity: '∞ Sonsuz', spotify: '♫ Spotify', shop: 'Mağaza', account: 'Hesap / telefon', settingsButton: '⚙  Ayarlar',
+    spotify_mode: 'Spotify modu', spotify_mode_intro: 'Varsayılan müzik Rickroll’dur. Kendi müziğin için Spotify parça kimliğini veya bağlantısını yapıştır.',
+    spotify_track_placeholder: 'Spotify parça ID/link (isteğe bağlı)',
+    spotify_tempo_label: 'Manuel tempo (40–500 BPM, isteğe bağlı)',
+    spotify_tempo_placeholder: 'Otomatik (varsayılan 120)',
+    spotify_tempo_help: 'Tempo, parkur oluşturmayı ve karakter hareketini kontrol eder. Varsayılan tempo 120 BPM’dir.',
+    spotify_track_help: 'Kendi parçan: Spotify bağlantısını kopyalayıp yukarıya yapıştır. Spotify girişi gerekmez.',
+    spotify_controls_help: 'A/D veya ekrandaki düğmelerle hareket et. Müzik başlamazsa oynatıcıdaki ▶ düğmesine bas.',
+    play: 'Oyna', close: 'Kapat', spotify_default_status: 'Hazır — varsayılan müzik Rickroll. Tempo: 120 BPM.',
+    spotify_invalid: 'Spotify bağlantısı geçersiz. Geçerli bir bağlantı yapıştır veya Rickroll için alanı boş bırak.',
+    spotify_tempo_invalid: 'Tempo, 40 ile 500 arasında bir tam sayı olmalıdır.',
+    spotify_rickroll_status: 'Rickroll çalıyor. Otomatik oynatma engellenirse oynatıcıdaki ▶ düğmesine bas.',
+    spotify_loading: 'Spotify oynatıcısı hazırlanıyor…', spotify_ready: 'Oynatıcı hazır — müziği başlatmak için “Oyna”ya bas.',
+    spotify_track_loading: 'Parça yükleniyor…', spotify_playing: 'Parça arka planda çalıyor.', spotify_paused: 'Parça duraklatıldı — sürdürmek için ▶ düğmesine bas.',
+    spotify_failed: 'Spotify hazırlanamadı. Müziksiz başlayabilir veya tekrar deneyebilirsin.'
+  },
+  sr: {
+    lobby: 'ЛОБИ', settings: 'ПОДЕШАВАЊА', back: '← Лоби', textures: 'Квалитет текстура',
+    ultra: 'ULTRA · детаљно', standard: 'Стандардно · штеди батерију', ultraShort: 'Текстуре: ULTRA', standardShort: 'Текстуре: стандардне',
+    textureHelp: 'ULTRA додаје детаље свету, платформама и скиновима.', phone: 'Режим телефона', auto: 'Аутоматски', on: 'Укључен', off: 'Искључен',
+    phoneHelp: 'Прилагођава лоби и велика дугмад на додир.', controls: 'У игри: ◀ ▶ кретање · СКОК · DASH · ↓ пад',
+    saved: 'Подешавања се чувају на овом уређају.', language: 'Језик', spotifyConnected: 'Galaxy · Spotify повезан',
+    spotifyOptional: 'Spotify за Galaxy (опционо)', spotifySmallConnected: 'Galaxy · повезан', spotifySmall: 'Spotify · Galaxy', completed: 'завршених мапа',
+    short: 'Кратко', long: 'Дуго', extreme: 'Екстремно', previous: '← Назад', next: 'Даље →',
+    infinity: '∞ Бесконачно', spotify: '♫ Spotify', shop: 'Продавница', account: 'Налог / телефон', settingsButton: '⚙  Подешавања',
+    spotify_mode: 'Spotify режим', spotify_mode_intro: 'Подразумевана музика је Rickroll. Налепи ID песме или Spotify везу за сопствену музику.',
+    spotify_track_placeholder: 'Spotify ID/веза (опционо)',
+    spotify_tempo_label: 'Ручни темпо (40–500 BPM, опционо)',
+    spotify_tempo_placeholder: 'Аутоматски (подразумевано 120)',
+    spotify_tempo_help: 'Темпо управља генерисањем стазе и кретањем лика. Подразумевано је 120 BPM.',
+    spotify_track_help: 'Сопствена песма: копирај Spotify везу и налепи је изнад. Пријава на Spotify није потребна.',
+    spotify_controls_help: 'Крећи се тастерима A/D или дугмадима на екрану. Ако музика не почне, кликни на ▶ у плејеру.',
+    play: 'Играј', close: 'Затвори', spotify_default_status: 'Спремно — подразумевана музика је Rickroll. Темпо: 120 BPM.',
+    spotify_invalid: 'Spotify веза није исправна. Налепи исправну везу или остави празно за Rickroll.',
+    spotify_tempo_invalid: 'Темпо мора бити цео број од 40 до 500 BPM.',
+    spotify_rickroll_status: 'Rickroll се пушта. Ако је аутоматско пуштање блокирано, кликни на ▶ у плејеру.',
+    spotify_loading: 'Припрема Spotify плејера…', spotify_ready: 'Плејер је спреман — кликни на „Играј” за музику.',
+    spotify_track_loading: 'Учитавање песме…', spotify_playing: 'Песма се пушта у позадини.', spotify_paused: 'Песма је паузирана — кликни на ▶ за наставак.',
+    spotify_failed: 'Spotify није спреман. Можеш да почнеш без музике или да покушаш поново.'
+  }
+};
+const SERBIAN_LATIN = {
+  А: 'A', Б: 'B', В: 'V', Г: 'G', Д: 'D', Ђ: 'Đ', Е: 'E', Ж: 'Ž', З: 'Z', И: 'I',
+  Ј: 'J', К: 'K', Л: 'L', Љ: 'LJ', М: 'M', Н: 'N', Њ: 'NJ', О: 'O', П: 'P', Р: 'R',
+  С: 'S', Т: 'T', Ћ: 'Ć', У: 'U', Ф: 'F', Х: 'H', Ц: 'C', Ч: 'Č', Џ: 'DŽ', Ш: 'Š',
+  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', ђ: 'đ', е: 'e', ж: 'ž', з: 'z', и: 'i',
+  ј: 'j', к: 'k', л: 'l', љ: 'lj', м: 'm', н: 'n', њ: 'nj', о: 'o', п: 'p', р: 'r',
+  с: 's', т: 't', ћ: 'ć', у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'č', џ: 'dž', ш: 'š'
+};
+UI_TEXT['sr-Latn'] = {};
+Object.keys(UI_TEXT.sr).forEach(key => {
+  UI_TEXT['sr-Latn'][key] = UI_TEXT.sr[key].replace(/[А-Яа-яЂђЈјЉљЊњЋћЏџ]/g, char => SERBIAN_LATIN[char] || char);
+});
+function uiText(key) {
+  const language = UI_TEXT[preferences.language] ? preferences.language : 'pl';
+  return UI_TEXT[language][key] || UI_TEXT.pl[key] || key;
+}
+function applyLanguage() {
+  if (!UI_TEXT[preferences.language]) preferences.language = 'pl';
+  document.documentElement.lang = preferences.language === 'sr' ? 'sr-Cyrl-RS' : preferences.language === 'sr-Latn' ? 'sr-Latn-RS' : preferences.language;
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = uiText(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => { el.placeholder = uiText(el.dataset.i18nPlaceholder); });
+  const home = document.getElementById('home');
+  if (home) { home.title = preferences.language === 'pl' ? 'Wróć do lobby' : uiText('back'); home.setAttribute('aria-label', home.title); }
+  const music = document.getElementById('mu');
+  if (music) music.title = preferences.language === 'pl' ? 'Muzyka (M)' : preferences.language === 'tr' ? 'Müzik (M)' : preferences.language === 'sr' ? 'Музика (M)' : preferences.language === 'sr-Latn' ? 'Muzika (M)' : 'Music (M)';
+}
 function phoneMode() {
   return preferences.phone === 'on' ||
     (preferences.phone === 'auto' && (innerWidth <= 640 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)));
@@ -145,15 +271,18 @@ function phoneMode() {
 function applyPreferences() {
   const mobile = phoneMode();
   document.body.classList.toggle('phone-mode', mobile);
-  const labels = mobile ? { a: '◀', d: '▶', e: 'DASH', w: 'SKOK', s: '↓' } : { a: 'A', d: 'D', e: 'E', w: 'W', s: '↓' };
+  const jumpLabel = preferences.language === 'en' ? 'JUMP' : preferences.language === 'tr' ? 'ZIPLA' : preferences.language === 'sr' ? 'СКОК' : 'SKOK';
+  const labels = mobile ? { a: '◀', d: '▶', e: 'DASH', w: jumpLabel, s: '↓' } : { a: 'A', d: 'D', e: 'E', w: 'W', s: '↓' };
   document.querySelectorAll('button[data-k]').forEach(button => { button.textContent = labels[button.dataset.k]; });
 }
 function savePreferences() {
   try { localStorage.setItem('pk_preferences', JSON.stringify(preferences)); } catch (e) {}
   applyPreferences();
+  applyLanguage();
 }
 addEventListener('resize', () => { if (preferences.phone === 'auto') applyPreferences(); });
 applyPreferences();
+applyLanguage();
 
 // ---------- Poziomy ----------
 const THEMES = [
@@ -191,7 +320,13 @@ const LEVELS = [
   { name: 'Poziom 21: Mglisty las', n: 54, k: 1.25, hz: 3, th: 7, reward: 95 },
   { name: 'Poziom 22: Lodowa zorza', n: 62, k: 1.32, hz: 3, th: 8, reward: 125 },
   { name: 'Poziom 23: Głębia oceanu', n: 82, k: 1.48, hz: 3, th: 6, pw: 82, reward: 300, xt: true },
-  { name: 'Poziom 24: Kryształowa orbita', n: 96, k: 1.55, hz: 3, th: 8, pw: 76, reward: 500, xt: true }
+  { name: 'Poziom 24: Kryształowa orbita', n: 96, k: 1.55, hz: 3, th: 8, pw: 76, reward: 500, xt: true },
+  { name: 'Poziom 25: Zarośnięte ruiny', n: 58, k: 1.28, hz: 3, th: 7, pw: 90, reward: 185, xt: true },
+  { name: 'Poziom 26: Szklana jaskinia', n: 66, k: 1.32, hz: 3, th: 8, pw: 86, reward: 220, xt: true },
+  { name: 'Poziom 27: Rafa burzowa', n: 72, k: 1.38, hz: 3, th: 6, pw: 84, reward: 260, xt: true },
+  { name: 'Poziom 28: Kowadło wulkanu', n: 78, k: 1.42, hz: 3, th: 1, pw: 82, reward: 320, xt: true },
+  { name: 'Poziom 29: Biały kanion', n: 86, k: 1.46, hz: 3, th: 3, pw: 80, reward: 380, xt: true },
+  { name: 'Poziom 30: Pierścień osobliwości', n: 96, k: 1.5, hz: 3, th: 5, pw: 78, reward: 500, xt: true }
 ];
 const dys = [-60,-45,50,-70,-40,55,-65,35,-80,-30,60,-50,40,-60,-35,70,-55,45];
 const gaps = [120,130,110,140,125,115,135,120];
@@ -228,7 +363,10 @@ let infinity = { random: Math.random, elapsed: 0, lives: 3, lavaX: -260, gameOve
 let spotifyGameTrackId = '', spotifyGameStartedAt = 0, spotifyGameManualBpm = 0, spotifyModeMusic = () => {}, spotifyModeActive = false;
 let spotifyEmbedPosition = 0, spotifyEmbedUpdatedAt = 0, spotifyEmbedPlaying = false;
 const SPOTIFY_GAME_BPM = 120;
-const MAX_TRAIL_POINTS = 36;
+const MAX_TRAIL_POINTS = 24;
+const MAX_CUSTOM_TRAIL_POINTS = 16;
+const MAX_DASH_TRAIL_POINTS = 160;
+let dashTrail = [];
 let spotifyRun = { nextBeat: 0, nextX: 530, lastY: 440, platformCount: 1, lastSafePlatform: null };
 const GENERATED_PLATFORMS_AHEAD = 2;
 const GENERATED_SPOTIFY_PLATFORMS_AHEAD = 8;
@@ -355,7 +493,7 @@ const DASH_SPEED = 6.5, DASH_TIME = 14, DASH_CD = 70;
 let invul = 0, earned = 0, winTimer = 0, cam = 0, face = 1, dashT = 0, dashCd = 0, dashDir = 1, trail = [], doorBack = 0, jellyImpact = 0;
 
 function load(i, sx) {
-  lv = i; winTimer = 0; dashT = 0; dashCd = 0; invul = 0; trail = []; cam = 0; jellyImpact = 0;
+  lv = i; winTimer = 0; dashT = 0; dashCd = 0; invul = 0; trail = []; dashTrail = []; cam = 0; jellyImpact = 0;
   spotifyModeMusic(i === SPOTIFY_LV);
   document.body.classList.toggle('game-active', i >= 0);
   for (const k in keys) keys[k] = false;
@@ -708,7 +846,7 @@ const spotifyPlayerEl = document.getElementById('spotifyPlayer');
 let spotifyPlayerMount = document.getElementById('spotifyPlayerMount');
 const spotifyPlayerStatusEl = document.getElementById('spotifyPlayerStatus');
 const spotifyGameStartButton = document.getElementById('spotifyGameStart');
-let spotifyIframeApiPromise = null, spotifyEmbedController = null, spotifyPlayerRequest = 0;
+let spotifyIframeApiPromise = null, spotifyEmbedController = null, spotifyPlayerRequest = 0, spotifyRickrollFrame = null;
 let spotifyEmbedControllerTrackId = '', spotifyEmbedReady = false, spotifyPlayOnReady = false, spotifyPrepareTimer = 0;
 function setSpotifyGameStatus(message) { spotifyGameStatusEl.textContent = message; }
 function setSpotifyGamePlayerStatus(message, waiting) {
@@ -741,6 +879,10 @@ function loadSpotifyIframeApi() {
 }
 function stopSpotifyPlayer() {
   spotifyPlayerRequest++;
+  if (spotifyRickrollFrame) {
+    spotifyRickrollFrame.remove();
+    spotifyRickrollFrame = null;
+  }
   if (spotifyEmbedController) {
     spotifyEmbedController.destroy();
     spotifyEmbedController = null;
@@ -755,19 +897,36 @@ function playSpotifyController(controller, request) {
   if (request !== spotifyPlayerRequest || controller !== spotifyEmbedController) return;
   try {
     controller.play();
-    spotifyPlayerStatusEl.textContent = 'Jeśli utwór nie ruszy, kliknij ▶ w odtwarzaczu.';
+    spotifyPlayerStatusEl.textContent = uiText('spotify_controls_help');
   } catch (error) {
-    spotifyPlayerStatusEl.textContent = 'Kliknij ▶ w odtwarzaczu Spotify.';
+    spotifyPlayerStatusEl.textContent = uiText('spotify_controls_help');
   }
 }
+function startSpotifyRickroll() {
+  stopSpotifyPlayer();
+  spotifyPlayerEl.hidden = false;
+  const frame = document.createElement('iframe');
+  frame.className = 'spotify-rickroll';
+  frame.title = 'Rickroll';
+  frame.allow = 'autoplay; encrypted-media; picture-in-picture';
+  frame.referrerPolicy = 'strict-origin-when-cross-origin';
+  frame.src = 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&controls=1&rel=0';
+  spotifyPlayerMount.appendChild(frame);
+  spotifyRickrollFrame = frame;
+  spotifyPlayerStatusEl.textContent = uiText('spotify_rickroll_status');
+}
 function startSpotifyPlayer(id, playFromGesture) {
+  if (spotifyRickrollFrame) {
+    spotifyRickrollFrame.remove();
+    spotifyRickrollFrame = null;
+  }
   spotifyPlayerEl.hidden = false;
   if (spotifyEmbedController && spotifyEmbedControllerTrackId === id) {
     if (playFromGesture) {
       if (spotifyEmbedReady) playSpotifyController(spotifyEmbedController, spotifyPlayerRequest);
-      else { spotifyPlayOnReady = true; setSpotifyGamePlayerStatus('Przygotowuję odtwarzacz Spotify…', true); }
-    } else if (spotifyEmbedReady) setSpotifyGamePlayerStatus('Odtwarzacz gotowy — kliknij „Graj”, aby uruchomić muzykę.', false);
-    else setSpotifyGamePlayerStatus('Przygotowuję odtwarzacz Spotify…', true);
+      else { spotifyPlayOnReady = true; setSpotifyGamePlayerStatus(uiText('spotify_loading'), true); }
+    } else if (spotifyEmbedReady) setSpotifyGamePlayerStatus(uiText('spotify_ready'), false);
+    else setSpotifyGamePlayerStatus(uiText('spotify_loading'), true);
     return;
   }
   const request = ++spotifyPlayerRequest;
@@ -778,8 +937,8 @@ function startSpotifyPlayer(id, playFromGesture) {
   spotifyEmbedControllerTrackId = ''; spotifyEmbedReady = false; spotifyPlayOnReady = !!playFromGesture;
   spotifyEmbedPosition = 0; spotifyEmbedUpdatedAt = 0; spotifyEmbedPlaying = false;
   restoreSpotifyPlayerMount();
-  spotifyPlayerStatusEl.textContent = 'Ładowanie utworu…';
-  setSpotifyGamePlayerStatus('Przygotowuję odtwarzacz Spotify…', true);
+  spotifyPlayerStatusEl.textContent = uiText('spotify_loading');
+  setSpotifyGamePlayerStatus(uiText('spotify_loading'), true);
   loadSpotifyIframeApi().then(api => {
     if (request !== spotifyPlayerRequest) return;
     api.createController(spotifyPlayerMount, {
@@ -798,8 +957,8 @@ function startSpotifyPlayer(id, playFromGesture) {
           spotifyPlayOnReady = false;
           playSpotifyController(controller, request);
         } else {
-          spotifyPlayerStatusEl.textContent = 'Odtwarzacz gotowy — kliknij „Graj”, aby spróbować uruchomić muzykę.';
-          setSpotifyGamePlayerStatus('Odtwarzacz gotowy — kliknij „Graj”, aby uruchomić muzykę.', false);
+          spotifyPlayerStatusEl.textContent = uiText('spotify_ready');
+          setSpotifyGamePlayerStatus(uiText('spotify_ready'), false);
         }
       });
       controller.addListener('playback_started', () => {
@@ -807,7 +966,7 @@ function startSpotifyPlayer(id, playFromGesture) {
         spotifyEmbedPlaying = true;
         spotifyEmbedPosition = 0; spotifyEmbedUpdatedAt = performance.now();
         if (lv === SPOTIFY_LV) spotifyGameStartedAt = spotifyEmbedUpdatedAt;
-        spotifyPlayerStatusEl.textContent = 'Utwór gra w tle.';
+        spotifyPlayerStatusEl.textContent = uiText('spotify_playing');
       });
       controller.addListener('playback_update', event => {
         if (request !== spotifyPlayerRequest) return;
@@ -815,14 +974,14 @@ function startSpotifyPlayer(id, playFromGesture) {
         if (Number.isFinite(position)) spotifyEmbedPosition = Math.max(0, position);
         spotifyEmbedUpdatedAt = performance.now();
         spotifyEmbedPlaying = !event.data.isPaused && !event.data.isBuffering;
-        if (event.data.isPaused) spotifyPlayerStatusEl.textContent = 'Utwór wstrzymany — kliknij ▶, aby wznowić.';
-        else if (!event.data.isBuffering) spotifyPlayerStatusEl.textContent = 'Utwór gra w tle.';
+        if (event.data.isPaused) spotifyPlayerStatusEl.textContent = uiText('spotify_paused');
+        else if (!event.data.isBuffering) spotifyPlayerStatusEl.textContent = uiText('spotify_playing');
       });
     });
   }).catch(error => {
     if (request !== spotifyPlayerRequest) return;
-    spotifyPlayerStatusEl.textContent = 'Nie udało się załadować odtwarzacza Spotify. Sprawdź połączenie internetowe.';
-    setSpotifyGamePlayerStatus('Nie udało się przygotować Spotify. Możesz rozpocząć grę bez muzyki albo spróbować ponownie.', false);
+    spotifyPlayerStatusEl.textContent = uiText('spotify_failed');
+    setSpotifyGamePlayerStatus(uiText('spotify_failed'), false);
     console.error('Spotify Embed initialization failed:', error);
   });
 }
@@ -837,22 +996,20 @@ function extractSpotifyTrackId(value) {
   return /^[A-Za-z0-9]{10,64}$/.test(id) ? id : '';
 }
 function openSpotifyGame() {
-  spotifyTrackInput.value = preferences.spotifyTrackId || '';
+  spotifyTrackInput.value = '';
   spotifyTempoInput.value = preferences.spotifyManualBpm || '';
-  setSpotifyGameStatus('Wpisz 40–500 BPM, aby ustawić tempo ręcznie. Bez niego gra użyje tempa Spotify, jeśli jest dostępne, albo domyślnego 120 BPM.');
+  setSpotifyGameStatus(uiText('spotify_default_status'));
   spotifyGameStartButton.disabled = false;
   spotifyGameEl.hidden = false;
-  const id = extractSpotifyTrackId(spotifyTrackInput.value);
-  if (id) startSpotifyPlayer(id, false);
 }
 function startSpotifyGame() {
   if (spotifyGameStartButton.disabled) return;
   const id = extractSpotifyTrackId(spotifyTrackInput.value);
-  if (!id) { setSpotifyGameStatus('Wpisz poprawny kod utworu albo wklej link Spotify.'); return; }
+  if (spotifyTrackInput.value.trim() && !id) { setSpotifyGameStatus(uiText('spotify_invalid')); return; }
   const tempoText = spotifyTempoInput.value.trim();
-  const manualBpm = tempoText ? Number(tempoText) : 0;
+  const manualBpm = tempoText ? Number(tempoText) : (id ? 0 : SPOTIFY_GAME_BPM);
   if (tempoText && (!Number.isInteger(manualBpm) || manualBpm < 40 || manualBpm > 500)) {
-    setSpotifyGameStatus('Ręczne tempo musi być liczbą całkowitą od 40 do 500 BPM.');
+    setSpotifyGameStatus(uiText('spotify_tempo_invalid'));
     return;
   }
   preferences.spotifyTrackId = id;
@@ -863,7 +1020,8 @@ function startSpotifyGame() {
   spotifyGameStartedAt = performance.now();
   spotifyGameEl.hidden = true;
   load(SPOTIFY_LV);
-  startSpotifyPlayer(id, true);
+  if (id) startSpotifyPlayer(id, true);
+  else startSpotifyRickroll();
 }
 document.getElementById('spotifyGameStart').addEventListener('click', startSpotifyGame);
 document.getElementById('spotifyGameClose').addEventListener('click', () => {
@@ -874,11 +1032,12 @@ spotifyTrackInput.addEventListener('input', () => {
   clearTimeout(spotifyPrepareTimer);
   const id = extractSpotifyTrackId(spotifyTrackInput.value);
   if (!id) {
+    stopSpotifyPlayer();
     spotifyGameStartButton.disabled = false;
-    setSpotifyGameStatus('Wpisz poprawny kod utworu albo wklej link Spotify.');
+    setSpotifyGameStatus(spotifyTrackInput.value.trim() ? uiText('spotify_invalid') : uiText('spotify_default_status'));
     return;
   }
-  setSpotifyGamePlayerStatus('Przygotowuję odtwarzacz Spotify…', true);
+  setSpotifyGamePlayerStatus(uiText('spotify_loading'), true);
   spotifyPrepareTimer = setTimeout(() => startSpotifyPlayer(id, false), 350);
 });
 spotifyTrackInput.addEventListener('keydown', e => { if (e.key === 'Enter') startSpotifyGame(); });
@@ -1154,7 +1313,8 @@ function update(dt) {
   if (invul > 0) invul -= dt;
   if (keys['e'] && dashCd <= 0 && dashT <= 0) { dashT = DASH_TIME; dashCd = DASH_CD; dashDir = face; }
 
-  if (dashT > 0) {
+  const isDashing = dashT > 0;
+  if (isDashing) {
     p.x += dashDir * DASH_SPEED * movementMultiplier * dt; p.vy = 0; dashT -= dt;
   } else {
     if (keys['a']) { p.x -= SPEED * movementMultiplier * dt; face = -1; }
@@ -1168,6 +1328,11 @@ function update(dt) {
   if (dashT <= 0) p.vy = Math.min(p.vy + GRAVITY * dt, keys['s'] ? MAX_FALL_FAST : MAX_FALL);
   p.y += p.vy * dt;
   p.x = Math.max(0, Math.min(WORLD_W - p.w, p.x));
+  if (isDashing) {
+    const color = save.skin === 'rgb' ? null : getSkin(save.skin).c1;
+    dashTrail.push({ x: p.x, y: p.y, face: dashDir, color, hue: color ? null : (NOW / 8) % 360 });
+    if (dashTrail.length > MAX_DASH_TRAIL_POINTS) dashTrail.splice(0, dashTrail.length - MAX_DASH_TRAIL_POINTS);
+  }
   const horizontalInput = keys['a'] || keys['d'] || dashT > 0;
   if (save.skin === 'printstream' && horizontalInput) {
     trail.push({ type: 'printstream', x: p.x, y: p.y, a: .75, face });
@@ -1175,10 +1340,9 @@ function update(dt) {
     trail.push({ type: 'howl-lava', x: p.x + p.w * (.5 - face * .18), y: p.y + p.h * .72, a: .85, face, born: NOW });
   } else if (save.skin === 'rgb' && horizontalInput) {
     trail.push({ type: 'rgb', x: p.x, y: p.y, a: .9, hue: (NOW / 8) % 360, face });
-  } else if (dashT > 0) {
-    trail.push({ x: p.x, y: p.y, a: .75, hue: (NOW / 8) % 360, face });
   }
-  if (trail.length > MAX_TRAIL_POINTS) trail.splice(0, trail.length - MAX_TRAIL_POINTS);
+  const maxTrailPoints = save.skin === 'rgb' || save.skin === 'printstream' ? MAX_CUSTOM_TRAIL_POINTS : MAX_TRAIL_POINTS;
+  if (trail.length > maxTrailPoints) trail.splice(0, trail.length - maxTrailPoints);
   p.onGround = false;
 
   if (p.x < groundEnd && prevBottom <= FLOOR + 1 && p.y + p.h >= FLOOR) {
@@ -1234,11 +1398,22 @@ function update(dt) {
 
 // ---------- Rysowanie ----------
 function box(x, y, w, h, front, top, side, d = 10) {
-  ctx.fillStyle = front; ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = top; ctx.beginPath();
+  const face = ctx.createLinearGradient(x, y, x, y + h);
+  face.addColorStop(0, shade(front, .08)); face.addColorStop(.24, front); face.addColorStop(1, shade(front, -.22));
+  ctx.fillStyle = face; ctx.fillRect(x, y, w, h);
+  const cap = ctx.createLinearGradient(x, y - d, x, y);
+  cap.addColorStop(0, shade(top, .18)); cap.addColorStop(1, top);
+  ctx.fillStyle = cap; ctx.beginPath();
   ctx.moveTo(x, y); ctx.lineTo(x + d, y - d * .8); ctx.lineTo(x + w + d, y - d * .8); ctx.lineTo(x + w, y); ctx.fill();
-  ctx.fillStyle = side; ctx.beginPath();
+  const edge = ctx.createLinearGradient(x + w, y, x + w + d, y);
+  edge.addColorStop(0, side); edge.addColorStop(1, shade(side, -.22));
+  ctx.fillStyle = edge; ctx.beginPath();
   ctx.moveTo(x + w, y); ctx.lineTo(x + w + d, y - d * .8); ctx.lineTo(x + w + d, y + h - d * .8); ctx.lineTo(x + w, y + h); ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(255,255,255,.24)'; ctx.beginPath();
+  ctx.moveTo(x, y); ctx.lineTo(x + d, y - d * .8); ctx.lineTo(x + w + d, y - d * .8); ctx.stroke();
+  ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.beginPath();
+  ctx.moveTo(x, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w + d, y + h - d * .8); ctx.stroke();
 }
 const terrainPatternCache = {};
 function terrainDetailPattern(type) {
@@ -1270,6 +1445,12 @@ function terrainDetailPattern(type) {
       tileCtx.beginPath(); tileCtx.moveTo(grainX + 2, grainY + 2); tileCtx.lineTo(grainX + 5 + rnd1(seed + 6) * 6, grainY + 2); tileCtx.stroke();
       tileCtx.fillStyle = 'rgba(35,25,18,.48)'; tileCtx.beginPath();
       tileCtx.arc(tx + 3 + rnd1(seed + 11) * (cell - 6), ty + 3, .8, 0, Math.PI * 2); tileCtx.fill();
+      const crackX = tx + 3 + rnd1(seed + 13) * (cell - 6), crackY = ty + 6 + ry * 4;
+      tileCtx.strokeStyle = 'rgba(45,28,18,.38)'; tileCtx.lineWidth = .7; tileCtx.beginPath();
+      tileCtx.moveTo(crackX, crackY); tileCtx.lineTo(crackX + 2, crackY - 1);
+      tileCtx.lineTo(crackX + 4, crackY + 1); tileCtx.lineTo(crackX + 7, crackY); tileCtx.stroke();
+      tileCtx.strokeStyle = 'rgba(255,226,176,.25)'; tileCtx.beginPath();
+      tileCtx.moveTo(crackX, crackY + 1); tileCtx.lineTo(crackX + 2, crackY); tileCtx.lineTo(crackX + 4, crackY + 2); tileCtx.stroke();
     }
   }
   return terrainPatternCache[type] = ctx.createPattern(tile, 'repeat');
@@ -1337,14 +1518,49 @@ function shadow(cx, sy, rx, a) {
   ctx.fillStyle = 'rgba(0,0,0,' + a + ')'; ctx.beginPath(); ctx.ellipse(cx, sy + 4, rx, rx * .25, 0, 0, 7); ctx.fill();
 }
 function sawDraw(o, t) {
-  for (const pass of [0, 1]) {
-    ctx.save(); ctx.translate(o.x + (pass ? 0 : 5), o.y + (pass ? 0 : -4)); ctx.rotate(t / 120);
-    ctx.fillStyle = pass ? '#c3c9d2' : '#6b717b'; ctx.beginPath();
-    for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, r = i % 2 ? o.r * .75 : o.r; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
-    ctx.fill();
-    if (pass) { ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(0, 0, 5, 0, 7); ctx.fill(); }
+  ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(t / 120);
+  const radius = o.r * 1.28;
+  const blade = (radius, fill) => {
+    ctx.beginPath();
+    for (let i = 0; i < 24; i++) {
+      const a = i * Math.PI / 12, r = i % 2 ? radius * .84 : radius;
+      const px = Math.cos(a) * r, py = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+  };
+  ctx.fillStyle = 'rgba(0,0,0,.38)'; ctx.beginPath(); ctx.ellipse(2, 4, radius + 2, radius + 1, 0, 0, Math.PI * 2); ctx.fill();
+  blade(radius, '#202832');
+  const steel = ctx.createLinearGradient(-radius, -radius, radius, radius);
+  steel.addColorStop(0, '#f7fafc'); steel.addColorStop(.2, '#8795a3');
+  steel.addColorStop(.42, '#e3e9ee'); steel.addColorStop(.68, '#64717e'); steel.addColorStop(1, '#d4dbe1');
+  blade(radius - 1.5, steel);
+  const disc = ctx.createRadialGradient(-radius * .28, -radius * .32, 1, 0, 0, radius * .82);
+  disc.addColorStop(0, '#edf1f4'); disc.addColorStop(.28, '#aeb8c2');
+  disc.addColorStop(.72, '#596571'); disc.addColorStop(1, '#303943');
+  ctx.fillStyle = disc; ctx.beginPath(); ctx.arc(0, 0, radius * .78, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.72)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(0, 0, radius * .76, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(18,25,32,.78)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(0, 0, radius * .57, 0, Math.PI * 2); ctx.stroke();
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 3, sx = Math.cos(a) * radius * .47, sy = Math.sin(a) * radius * .47;
+    ctx.save(); ctx.translate(sx, sy); ctx.rotate(a);
+    ctx.fillStyle = 'rgba(24,32,40,.7)'; ctx.fillRect(-1.2, -3.2, 2.4, 6.4);
     ctx.restore();
   }
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4, bx = Math.cos(a) * radius * .64, by = Math.sin(a) * radius * .64;
+    ctx.fillStyle = '#27313b'; ctx.beginPath(); ctx.arc(bx, by, 1.7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.72)'; ctx.beginPath(); ctx.arc(bx - .35, by - .35, .65, 0, Math.PI * 2); ctx.fill();
+  }
+  const hub = ctx.createRadialGradient(-2, -2, 1, 0, 0, radius * .28);
+  hub.addColorStop(0, '#ffffff'); hub.addColorStop(.35, '#aeb8c2'); hub.addColorStop(.72, '#56616d'); hub.addColorStop(1, '#1d252d');
+  ctx.fillStyle = hub; ctx.beginPath(); ctx.arc(0, 0, radius * .27, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.72)'; ctx.lineWidth = .8;
+  ctx.beginPath(); ctx.arc(0, 0, radius * .2, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#d74436'; ctx.beginPath(); ctx.arc(0, 0, radius * .09, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
 }
 function portal(g, t) {
   const cx = g.x + g.w / 2, cy = g.y + g.h / 2;
@@ -1357,6 +1573,20 @@ function portal(g, t) {
   ctx.fillStyle = aura; ctx.fillRect(cx - ry * 1.8, cy - ry * 1.8, ry * 3.6, ry * 3.6);
 
   ctx.fillStyle = '#07152f'; ctx.beginPath(); ctx.ellipse(cx + 4, cy + 2, rx + 7, ry + 7, 0, 0, Math.PI * 2); ctx.fill();
+  const frame = ctx.createLinearGradient(cx - rx, cy - ry, cx + rx, cy + ry);
+  frame.addColorStop(0, '#f1fdff'); frame.addColorStop(.2, '#536b87');
+  frame.addColorStop(.48, '#d6faff'); frame.addColorStop(.72, '#3c5180'); frame.addColorStop(1, '#a8d7e8');
+  ctx.strokeStyle = 'rgba(4,12,30,.8)'; ctx.lineWidth = 10;
+  ctx.beginPath(); ctx.ellipse(cx, cy, rx + 4, ry + 4, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = frame; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.ellipse(cx, cy, rx + 3, ry + 3, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.62)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.ellipse(cx, cy, rx + 7, ry + 7, 0, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4, bx = cx + Math.cos(a) * (rx + 3), by = cy + Math.sin(a) * (ry + 3);
+    ctx.fillStyle = '#15243a'; ctx.beginPath(); ctx.arc(bx, by, 1.8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.beginPath(); ctx.arc(bx - .5, by - .5, .65, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.sin(t / 900) * .08);
   for (let i = 0; i < 3; i++) {
     ctx.beginPath(); ctx.ellipse(0, 0, rx + 2 + i * 2, ry + 2 + i * 2, 0, t / (900 + i * 260), t / (900 + i * 260) + Math.PI * 1.55);
@@ -1369,6 +1599,8 @@ function portal(g, t) {
   const core = ctx.createRadialGradient(cx - rx * .25, cy - ry * .2, 2, cx, cy, ry);
   core.addColorStop(0, '#ecffff'); core.addColorStop(.24, '#82f5ff'); core.addColorStop(.62, '#536dff'); core.addColorStop(1, '#17134d');
   ctx.fillStyle = core; ctx.fillRect(cx - rx, cy - ry, rx * 2, ry * 2);
+  ctx.strokeStyle = 'rgba(220,255,255,.45)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.ellipse(cx, cy, rx * .91, ry * .91, 0, 0, Math.PI * 2); ctx.stroke();
   ctx.globalCompositeOperation = 'screen';
   for (let i = 0; i < 5; i++) {
     const a = t / 500 + i * Math.PI * .4, scale = .18 + i * .13;
@@ -1591,17 +1823,17 @@ function drawBackground(t) {
     ctx.fillStyle = 'rgba(255,255,255,' + tw + ')'; ctx.fillRect(px, py, z, z);
   }
   if (S.planet) {
-    [[W * .62 - cam * .02, 170, 230, '180,80,255,.22'], [W * .12, 330, 260, '60,120,255,.18'], [W * .88, 110, 170, '255,90,160,.16']].forEach(([nx, ny, nr, c]) => {
+    [[W * .62 - cam * .02, 170, 230, '180,80,255,.15'], [W * .12, 330, 260, '60,120,255,.12'], [W * .88, 110, 170, '255,90,160,.10']].forEach(([nx, ny, nr, c]) => {
       const ng = ctx.createRadialGradient(nx, ny, 0, nx, ny, nr); ng.addColorStop(0, 'rgba(' + c + ')'); ng.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = ng; ctx.fillRect(nx - nr, ny - nr, nr * 2, nr * 2);
     });
   }
-  g = ctx.createRadialGradient(sx, sy, S.r * .3, sx, sy, S.r * 7);
-  g.addColorStop(0, 'rgba(' + th.haze + ',.55)'); g.addColorStop(1, 'rgba(' + th.haze + ',0)');
+  g = ctx.createRadialGradient(sx, sy, S.r * .3, sx, sy, S.r * 5);
+  g.addColorStop(0, 'rgba(' + th.haze + ',.3)'); g.addColorStop(1, 'rgba(' + th.haze + ',0)');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   if (!S.planet) {
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(t / 25000);
-    ctx.fillStyle = 'rgba(255,255,255,' + (S.moon ? .035 : .07) + ')';
+    ctx.fillStyle = 'rgba(255,255,255,' + (S.moon ? .025 : .045) + ')';
     for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, b = .05; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a - b) * 1500, Math.sin(a - b) * 1500); ctx.lineTo(Math.cos(a + b) * 1500, Math.sin(a + b) * 1500); ctx.fill(); }
     ctx.restore();
   }
@@ -1615,7 +1847,7 @@ function drawBackground(t) {
     ctx.fillStyle = 'rgba(150,165,200,.45)'; [[-.3, -.2, .22], [.25, .15, .18], [-.05, .4, .14]].forEach(([dx, dy, rr]) => { ctx.beginPath(); ctx.arc(sx + dx * S.r, sy + dy * S.r, rr * S.r, 0, 7); ctx.fill(); });
   } else {
     g = ctx.createRadialGradient(sx, sy, 0, sx, sy, S.r);
-    g.addColorStop(0, '#ffffff'); g.addColorStop(.7, '#fff3b0'); g.addColorStop(1, '#ffd35a');
+    g.addColorStop(0, '#fff9e8'); g.addColorStop(.7, '#f1dda2'); g.addColorStop(1, '#e6b64d');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, S.r, 0, 7); ctx.fill();
   }
   for (let i = 0; i < 7; i++) {
@@ -1623,10 +1855,26 @@ function drawBackground(t) {
     ctx.fillStyle = 'rgba(' + th.cc + ',' + th.cloud + ')';
     ctx.beginPath(); ctx.ellipse(cx, cy, 62, 17, 0, 0, 7); ctx.ellipse(cx - 28, cy + 2, 38, 13, 0, 0, 7); ctx.ellipse(cx + 30, cy - 9, 38, 17, 0, 0, 7); ctx.ellipse(cx + 4, cy - 14, 32, 16, 0, 0, 7); ctx.fill();
     ctx.fillStyle = 'rgba(0,0,0,' + th.cloud * .07 + ')'; ctx.beginPath(); ctx.ellipse(cx, cy + 9, 60, 7, 0, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,' + (.12 + th.cloud * .18) + ')'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(cx - 1, cy - 9, 43, 7, 0, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
   }
   layer(.12, 400, 70, th.h[0], .004, .55, null);
   layer(.3, 470, 55, th.h[1], .007, .35, th.tree);
   layer(.55, 540, 35, th.h[2], .011, .15, th.tree);
+}
+let fireflySpriteCache = null;
+function fireflySprite() {
+  if (!fireflySpriteCache) {
+    const surface = document.createElement('canvas');
+    surface.width = 18; surface.height = 18;
+    const spriteCtx = surface.getContext('2d');
+    const glow = spriteCtx.createRadialGradient(9, 9, 0, 9, 9, 9);
+    glow.addColorStop(0, 'rgba(215,255,122,1)');
+    glow.addColorStop(1, 'rgba(215,255,122,0)');
+    spriteCtx.fillStyle = glow; spriteCtx.fillRect(0, 0, 18, 18);
+    fireflySpriteCache = surface;
+  }
+  return fireflySpriteCache;
 }
 function fxLayer(t) {
   const W = viewW, H = WORLD_H, k = th.fx;
@@ -1645,8 +1893,9 @@ function fxLayer(t) {
       ctx.fillStyle = 'rgba(255,' + (150 + r3 * 80) + ',60,' + (1 - ph) * .8 + ')'; ctx.beginPath(); ctx.arc(px, py, 1 + r3 * 1.6, 0, 7); ctx.fill();
     } else if (k === 'fly') {
       const px = (((r1 * W + Math.sin(t / 1200 + i * 3) * 30 - cam * .5) % W) + W) % W, py = H * (.45 + r2 * .4) + Math.cos(t / 1000 + i) * 14, bl = Math.pow(Math.max(0, Math.sin(t / 600 + i * 2)), 2);
-      const fg = ctx.createRadialGradient(px, py, 0, px, py, 9); fg.addColorStop(0, 'rgba(215,255,122,' + bl + ')'); fg.addColorStop(1, 'rgba(215,255,122,0)');
-      ctx.fillStyle = fg; ctx.fillRect(px - 9, py - 9, 18, 18);
+      ctx.globalAlpha = bl;
+      ctx.drawImage(fireflySprite(), px - 9, py - 9);
+      ctx.globalAlpha = 1;
     } else if (k === 'star') {
       const px = (((r1 * W + t * .01 * (1 + r3) - cam * .7) % W) + W) % W, py = r2 * H;
       ctx.fillStyle = 'rgba(200,180,255,.35)'; ctx.beginPath(); ctx.arc(px, py, 1 + r3 * 1.4, 0, 7); ctx.fill();
@@ -1662,7 +1911,7 @@ function drawOverlay(t) {
   fxLayer(t);
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   let g = ctx.createRadialGradient(LIGHT.x, LIGHT.y, 0, LIGHT.x, LIGHT.y, H * .9);
-  g.addColorStop(0, 'rgba(' + th.haze + ',.16)'); g.addColorStop(1, 'rgba(' + th.haze + ',0)');
+  g.addColorStop(0, 'rgba(' + th.haze + ',' + (lv < 0 ? .055 : .12) + ')'); g.addColorStop(1, 'rgba(' + th.haze + ',0)');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore();
   g = ctx.createRadialGradient(W / 2, H / 2, H * .45, W / 2, H / 2, Math.max(W, H) * .75);
   g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,' + (S.moon || S.planet ? .4 : .26) + ')');
@@ -1936,18 +2185,18 @@ function specialSkinMark(x, y, w, h, sk) {
 }
 function saturnRing(x, y, w, h, t, front) {
   ctx.save(); ctx.translate(x + w / 2, y + h / 2); ctx.rotate(Math.sin(t / 1700) * .12);
-  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = .78;
   const rx = w * .88, ry = Math.max(5, h * .34);
   for (let i = 0; i < 2; i++) {
     const grad = ctx.createLinearGradient(-rx, 0, rx, 0);
-    grad.addColorStop(0, 'rgba(90,160,255,.08)');
-    grad.addColorStop(.24, i === 1 ? 'rgba(202,144,255,.95)' : 'rgba(92,220,255,.75)');
-    grad.addColorStop(.52, 'rgba(255,255,255,.95)');
-    grad.addColorStop(.8, i === 1 ? 'rgba(93,220,255,.85)' : 'rgba(191,133,255,.75)');
-    grad.addColorStop(1, 'rgba(110,145,255,.08)');
+    grad.addColorStop(0, 'rgba(90,160,255,.06)');
+    grad.addColorStop(.24, i === 1 ? 'rgba(202,144,255,.68)' : 'rgba(92,220,255,.58)');
+    grad.addColorStop(.52, 'rgba(255,255,255,.72)');
+    grad.addColorStop(.8, i === 1 ? 'rgba(93,220,255,.62)' : 'rgba(191,133,255,.56)');
+    grad.addColorStop(1, 'rgba(110,145,255,.06)');
     ctx.beginPath(); ctx.ellipse(0, 0, rx + i * 2, ry + i * 1.2, 0, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2);
     ctx.strokeStyle = grad; ctx.lineWidth = i === 1 ? 1.5 : 1;
-    ctx.shadowColor = '#8b65ff'; ctx.shadowBlur = front ? 4 : 2; ctx.stroke();
+    ctx.shadowColor = '#8b65ff'; ctx.shadowBlur = front ? 2 : 1; ctx.stroke();
   }
   ctx.restore();
 }
@@ -1990,25 +2239,67 @@ function galaxyTexture(x, y, w, h, t) {
     galaxyTextureCache = surface;
   }
   ctx.save();
-  ctx.globalAlpha = .82 + .14 * Math.sin(t / 1400) + .18 * SpotifyLink.pulse(t);
+  ctx.globalAlpha = .68 + .08 * Math.sin(t / 1400) + .1 * SpotifyLink.pulse(t);
   ctx.drawImage(galaxyTextureCache, x, y, w, h);
   ctx.globalAlpha = 1;
   for (let i = 0; i < 3; i++) {
     const px = x + w * (.2 + i * .3) + Math.sin(t / (950 + i * 180) + i) * w * .08;
     const py = y + h * (.35 + (i % 2) * .3) + Math.cos(t / (1100 + i * 130) + i) * h * .12;
     const twinkle = Math.max(0, Math.sin(t / 700 + i * 2));
-    ctx.globalAlpha = twinkle * .85;
+    ctx.globalAlpha = twinkle * .65;
     ctx.fillStyle = '#d7f7ff';
     ctx.beginPath(); ctx.arc(x + ((px - x + w) % Math.max(1, w)), py, 1, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
 }
-function drawBlock(x, y, w, h, sk, d) {
+const skinMaterialPatternCache = Object.create(null);
+function skinMaterialPattern(material) {
+  if (skinMaterialPatternCache[material]) return skinMaterialPatternCache[material];
+  const tile = document.createElement('canvas');
+  tile.width = 64; tile.height = 64;
+  const tileCtx = tile.getContext('2d');
+  if (material === 'polished') {
+    tileCtx.lineWidth = 1;
+    for (let i = 0; i < 8; i++) {
+      const y = i * 9 + rnd1(i + 413) * 4;
+      tileCtx.strokeStyle = i % 2 ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,.10)';
+      tileCtx.beginPath(); tileCtx.moveTo(0, y); tileCtx.lineTo(64, y + 3); tileCtx.stroke();
+    }
+    for (let i = 0; i < 12; i++) {
+      const x = rnd1(i + 721) * 64, y = rnd1(i + 933) * 64;
+      tileCtx.strokeStyle = 'rgba(255,255,255,.16)';
+      tileCtx.beginPath(); tileCtx.moveTo(x, y); tileCtx.lineTo(x + 2 + rnd1(i + 115) * 10, y - 1); tileCtx.stroke();
+    }
+  } else if (material === 'woven') {
+    tileCtx.lineWidth = 1;
+    tileCtx.strokeStyle = 'rgba(255,255,255,.08)';
+    for (let i = -64; i < 128; i += 8) {
+      tileCtx.beginPath(); tileCtx.moveTo(i, 0); tileCtx.lineTo(i + 64, 64); tileCtx.stroke();
+    }
+    tileCtx.strokeStyle = 'rgba(0,0,0,.08)';
+    for (let i = -64; i < 128; i += 8) {
+      tileCtx.beginPath(); tileCtx.moveTo(i, 64); tileCtx.lineTo(i + 64, 0); tileCtx.stroke();
+    }
+  } else {
+    for (let i = 0; i < 38; i++) {
+      const x = rnd1(i + 17) * 64, y = rnd1(i + 81) * 64;
+      tileCtx.fillStyle = i % 3 ? 'rgba(255,255,255,.11)' : 'rgba(0,0,0,.12)';
+      tileCtx.beginPath(); tileCtx.ellipse(x, y, .5 + rnd1(i + 219) * 1.4, .45 + rnd1(i + 381) * .8, -.3, 0, Math.PI * 2); tileCtx.fill();
+    }
+    for (let i = 0; i < 12; i++) {
+      const x = rnd1(i + 521) * 64, y = rnd1(i + 617) * 64;
+      tileCtx.strokeStyle = 'rgba(0,0,0,.12)';
+      tileCtx.beginPath(); tileCtx.moveTo(x, y); tileCtx.lineTo(x + 2 + rnd1(i + 719) * 5, y + 1); tileCtx.stroke();
+    }
+  }
+  return skinMaterialPatternCache[material] = ctx.createPattern(tile, 'repeat');
+}
+function drawBlock(x, y, w, h, sk, d, glowScale = 1) {
   const a0 = ctx.globalAlpha, L = lightVec(x, y, w, h);
   if (RARITY_ORDER[sk.r] > 0) {
-    const strength = (sk.blue100 ? .98 : sk.r === 'x' ? .9 : sk.r === 'r' ? .32 : sk.r === 'e' ? .48 : .68) * .62;
+    const strength = (sk.id === 'saturn' ? .34 : sk.blue100 ? .98 : sk.r === 'x' ? .9 : sk.r === 'r' ? .32 : sk.r === 'e' ? .48 : .68) * .62 * glowScale;
     const pulse = sk.r === 'l' || sk.r === 'x' ? .78 + Math.sin(NOW / 220 + x * .03) * .22 : 1;
-    const radius = Math.max(w, h) * (sk.blue100 ? 4.5 : sk.r === 'x' ? 2 : sk.id === 'galaxy' ? .9 : sk.r === 'l' ? 1.45 : sk.r === 'e' ? 1.25 : 1.05);
+    const radius = Math.max(w, h) * (sk.id === 'saturn' ? .55 : sk.blue100 ? 2.2 : sk.r === 'x' ? 1.2 : sk.id === 'galaxy' ? .7 : sk.r === 'l' ? 1.05 : sk.r === 'e' ? .9 : .75) * glowScale;
     ctx.save();
     const glow = ctx.createRadialGradient(x + w / 2, y + h / 2, 0, x + w / 2, y + h / 2, radius);
     glow.addColorStop(0, colorAlpha(sk.c1, strength * pulse));
@@ -2032,18 +2323,10 @@ function drawBlock(x, y, w, h, sk, d) {
   if (sk.t === 'n') blobs(x, y, w, h, sk);
   if (sk.t === 'dp') doppler(x, y, w, h, sk);
   if (sk.t === 'printstream' || sk.t === 'howl') specialSkinMark(x, y, w, h, sk);
-  if (preferences.textures && a0 > .65 && w >= 10 && h >= 10) {
+  if (sk.t !== 'rgb' && preferences.textures && a0 > .65 && w >= 10 && h >= 10) {
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
-    const cols = Math.min(6, Math.max(2, Math.ceil(w / 12))), rows = Math.min(6, Math.max(3, Math.ceil(h / 12)));
-    const seed = strHash(sk.id);
-    for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
-      const sample = rnd1(seed + row * 113 + col * 37);
-      const px = x + (col + .2 + sample * .55) * w / cols;
-      const py = y + (row + .18 + rnd1(seed + row * 59 + col * 71) * .55) * h / rows;
-      const size = Math.max(.45, Math.min(1.25, Math.min(w, h) * .022));
-      ctx.fillStyle = sample > .56 ? 'rgba(255,255,255,.14)' : 'rgba(0,0,0,.10)';
-      ctx.beginPath(); ctx.ellipse(px, py, size * 1.15, size * .62, -.28, 0, Math.PI * 2); ctx.fill();
-    }
+    const material = sk.t === 'm' || sk.t === 'dp' || sk.t === 'sh' || sk.t === 'saturn' ? 'polished' : sk.t === 'p' ? 'woven' : 'grain';
+    ctx.fillStyle = skinMaterialPattern(material); ctx.fillRect(x, y, w, h);
     const glint = ctx.createLinearGradient(x, y, x + w * .8, y + h);
     glint.addColorStop(0, 'rgba(255,255,255,.06)'); glint.addColorStop(.48, 'rgba(255,255,255,0)');
     glint.addColorStop(1, 'rgba(0,0,0,.07)');
@@ -2070,20 +2353,23 @@ function drawBlock(x, y, w, h, sk, d) {
   ctx.fillStyle = shade(sk.c2 && sk.t !== 'p' ? sk.c2 : sk.c1, -.3 - Math.max(0, -L.x) * .15); ctx.beginPath();
   ctx.moveTo(x + w, y); ctx.lineTo(x + w + d, y - d * .8); ctx.lineTo(x + w + d, y + h - d * .8); ctx.lineTo(x + w, y + h); ctx.fill();
   if (sk.t === 'rgb') {
-    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.shadowBlur = 0;
-    const pulse = .78 + Math.sin(NOW / 240) * .22;
-    ctx.globalAlpha = pulse * .72;
-    ctx.strokeStyle = 'rgba(170,245,255,.82)'; ctx.lineWidth = Math.max(1, Math.min(w, h) * .035);
-    ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
-    const bands = ['#ff4a72', '#56f58a', '#5795ff'];
-    bands.forEach((color, i) => {
-      ctx.strokeStyle = color; ctx.lineWidth = Math.max(.8, Math.min(w, h) * .035);
-      const bandY = y + h * (.28 + i * .22);
-      ctx.beginPath(); ctx.moveTo(x + w * .12, bandY); ctx.lineTo(x + w * .88, bandY); ctx.stroke();
-    });
-    const scanY = y + 2 + (NOW / 900 % 1) * Math.max(1, h - 4);
-    ctx.globalAlpha = .24 + pulse * .16; ctx.fillStyle = '#ffffff';
-    ctx.fillRect(x + 2, scanY, Math.max(1, w - 4), Math.max(1, h * .04));
+    ctx.save(); ctx.globalAlpha = a0;
+    ctx.fillStyle = '#030405'; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#090a0d'; ctx.beginPath();
+    ctx.moveTo(x, y); ctx.lineTo(x + d, y - d * .8); ctx.lineTo(x + w + d, y - d * .8); ctx.lineTo(x + w, y); ctx.fill();
+    ctx.fillStyle = '#010203'; ctx.beginPath();
+    ctx.moveTo(x + w, y); ctx.lineTo(x + w + d, y - d * .8); ctx.lineTo(x + w + d, y + h - d * .8); ctx.lineTo(x + w, y + h); ctx.fill();
+    const rainbow = ctx.createLinearGradient(x, y, x + w, y + h);
+    rainbow.addColorStop(0, '#ff3158'); rainbow.addColorStop(.2, '#ffb52e');
+    rainbow.addColorStop(.4, '#aaff37'); rainbow.addColorStop(.6, '#26e7d2');
+    rainbow.addColorStop(.8, '#397bff'); rainbow.addColorStop(1, '#e34bff');
+    ctx.strokeStyle = rainbow; ctx.lineWidth = Math.max(1.2, Math.min(w, h) * .065);
+    ctx.shadowColor = '#c23dff'; ctx.shadowBlur = Math.min(4, Math.max(1, w * .08));
+    ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, w - ctx.lineWidth, h - ctx.lineWidth);
+    ctx.beginPath();
+    ctx.moveTo(x, y); ctx.lineTo(x + d, y - d * .8); ctx.lineTo(x + w + d, y - d * .8); ctx.lineTo(x + w, y);
+    ctx.moveTo(x + w, y); ctx.lineTo(x + w + d, y - d * .8); ctx.lineTo(x + w + d, y + h - d * .8); ctx.lineTo(x + w, y + h);
+    ctx.stroke();
     ctx.restore();
   }
   if (sk.t === 'saturn') saturnRing(x, y, w, h, NOW, true);
@@ -2134,16 +2420,16 @@ function ultraJellyUnlocked() {
 function drawPlayer(x, y, w, h, face, skinId, hatId, airMotion, impact = 0, ultraJelly = false) {
   ctx.save();
   if (airMotion != null || impact > 0) {
-    const power = ultraJelly ? 2.5 : 1;
+    const power = ultraJelly ? 1.8 : .9;
     const speed = airMotion == null ? 0 : Math.min(1, Math.abs(airMotion) / MAX_FALL_FAST);
     const easedSpeed = speed * speed * (3 - 2 * speed);
-    const stretch = Math.min(ultraJelly ? .82 : .3, (.06 + easedSpeed * .22) * power);
-    const wobble = Math.sin(NOW / (ultraJelly ? 24 : 48)) * (ultraJelly ? .11 : .025) * (airMotion == null ? 0 : 1);
+    const stretch = Math.min(ultraJelly ? .5 : .25, (.045 + easedSpeed * .16) * power);
+    const wobble = Math.sin(NOW / (ultraJelly ? 32 : 52)) * (ultraJelly ? .055 : .02) * (airMotion == null ? 0 : 1);
     const airScaleX = airMotion >= 0 ? 1 + stretch * .24 : 1 - stretch * .42;
     const airScaleY = airMotion >= 0 ? 1 - stretch * .32 : 1 + stretch;
     const landing = Math.min(1, impact);
     const easedLanding = landing * landing * (3 - 2 * landing);
-    const impactScale = easedLanding * (ultraJelly ? .78 : .24);
+    const impactScale = easedLanding * (ultraJelly ? .42 : .18);
     ctx.translate(x + w / 2, y + h / 2);
     if (ultraJelly && airMotion != null) ctx.rotate(Math.sin(NOW / 37) * .1);
     ctx.scale((airMotion == null ? 1 : airScaleX) + impactScale + wobble,
@@ -2182,18 +2468,20 @@ let lobbyTab = 0, lobbyPage = 0, shopTab = 0, chPage = 0, chSortedSource = null,
 const inTab = (L, t) => t === 0 ? !!L.short : t === 2 ? !!L.xt : !L.short && !L.xt;
 function drawLobby() {
   const mobile = phoneMode();
-  title('LOBBY', 60, 44);
+  title(uiText('lobby'), 60, 44);
   coinHud(20, 40);
   const tabGap = mobile ? 5 : 10, tabW = mobile ? (viewW - 32 - tabGap * 2) / 3 : 165;
   const tabX = (viewW - (tabW * 3 + tabGap * 2)) / 2;
-  const tabLabels = mobile && viewW < 260 ? ['Krótkie', 'Długie', 'Ext.'] : ['Krótkie', 'Długie', 'Ekstremalne'];
+  const tabLabels = mobile && viewW < 260
+    ? [uiText('short'), uiText('long'), uiText('extreme').slice(0, 4) + '.']
+    : [uiText('short'), uiText('long'), uiText('extreme')];
   tabLabels.forEach((lab, i) => btn(tabX + i * (tabW + tabGap), 76, tabW, 38, lab, () => { lobbyTab = i; lobbyPage = 0; }, lobbyTab === i ? '#2e6b8a' : '#3a3f5a', mobile ? 11 : 16));
   const trackedSkin = getSkin(save.skin), trackedCount = save.statTrak[save.skin] || 0;
   const trackW = Math.min(360, viewW - 32), trackX = (viewW - trackW) / 2;
   box(trackX, 119, trackW, 25, '#20263a', '#39435e', '#151a29', 5);
-  drawBlock(trackX + 9, 123, 18, 17, trackedSkin, 2);
+  drawBlock(trackX + 9, 123, 18, 17, trackedSkin, 2, .45);
   ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.font = 'bold 12px system-ui, sans-serif';
-  ctx.fillText('StatTrak ' + trackedSkin.n + ': ' + trackedCount + ' ukończonych map', trackX + 34, 137, trackW - 42);
+  ctx.fillText('StatTrak ' + trackedSkin.n + ': ' + trackedCount + ' ' + uiText('completed'), trackX + 34, 137, trackW - 42);
   const levelIds = LEVELS.map((L, i) => i).filter(i => inTab(LEVELS[i], lobbyTab));
   const perPage = mobile ? 4 : 6, pages = Math.ceil(levelIds.length / perPage);
   lobbyPage = Math.min(lobbyPage, pages - 1);
@@ -2214,55 +2502,62 @@ function drawLobby() {
   });
   if (mobile && pages > 1) {
     const navW = Math.min(112, (viewW - 100) / 2);
-    btn(18, 380, navW, 32, '← Wstecz', () => { lobbyPage = Math.max(0, lobbyPage - 1); }, '#3a3f5a', 12);
-    btn(viewW - 18 - navW, 380, navW, 32, 'Dalej →', () => { lobbyPage = Math.min(pages - 1, lobbyPage + 1); }, '#3a3f5a', 12);
+    btn(18, 380, navW, 32, uiText('previous'), () => { lobbyPage = Math.max(0, lobbyPage - 1); }, '#3a3f5a', 12);
+    btn(viewW - 18 - navW, 380, navW, 32, uiText('next'), () => { lobbyPage = Math.min(pages - 1, lobbyPage + 1); }, '#3a3f5a', 12);
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '12px system-ui, sans-serif'; ctx.fillText((lobbyPage + 1) + ' / ' + pages, viewW / 2, 400);
   }
   const infinityY = mobile ? 422 : 440;
   const specialGap = 8, specialW = Math.min(240, (viewW - 32 - specialGap) / 2);
   const specialX = (viewW - specialW * 2 - specialGap) / 2;
-  btn(specialX, infinityY, specialW, 40, '∞ Infinity', startInfinity, '#b53a32', mobile && viewW < 260 ? 11 : 15);
-  btn(specialX + specialW + specialGap, infinityY, specialW, 40, '♫ Spotify', openSpotifyGame, '#1db954', mobile && viewW < 260 ? 11 : 15);
+  btn(specialX, infinityY, specialW, 40, uiText('infinity'), startInfinity, '#b53a32', mobile && viewW < 260 ? 11 : 15);
+  btn(specialX + specialW + specialGap, infinityY, specialW, 40, uiText('spotify'), openSpotifyGame, '#1db954', mobile && viewW < 260 ? 11 : 15);
   const wideButtonW = Math.min(240, viewW - 32);
   const actionW = Math.min(240, (viewW - 46) / 2), bx = (viewW - actionW * 2 - 14) / 2;
   const actionY = mobile ? 472 : 490;
-  btn(bx, actionY, actionW, 48, 'Sklep', () => load(-2), '#b8741a');
-  btn(bx + actionW + 14, actionY, actionW, 48, 'Konto / telefon', openSync, '#2e6b8a', mobile && viewW < 260 ? 12 : 16);
-  btn(viewW / 2 - wideButtonW / 2, mobile ? 526 : 548, wideButtonW, 40, '⚙  Ustawienia', () => load(-3), '#3a3f5a', 16);
+  btn(bx, actionY, actionW, 48, uiText('shop'), () => load(-2), '#b8741a');
+  btn(bx + actionW + 14, actionY, actionW, 48, uiText('account'), openSync, '#2e6b8a', mobile && viewW < 260 ? 12 : 16);
+  btn(viewW / 2 - wideButtonW / 2, mobile ? 526 : 548, wideButtonW, 40, uiText('settingsButton'), () => load(-3), '#3a3f5a', 16);
 }
 function drawSettings() {
   const cardW = Math.min(480, viewW - 32), x = (viewW - cardW) / 2;
-  title('USTAWIENIA', 100, 34);
-  btn(20, 20, 110, 36, '← Lobby', () => load(-1));
-  box(x, 122, cardW, 390, '#252b40', '#39435e', '#171b2b', 12);
+  title(uiText('settings'), 100, preferences.language === 'sr' || preferences.language === 'sr-Latn' ? 24 : 34);
+  btn(20, 20, 110, 36, uiText('back'), () => load(-1));
+  box(x, 122, cardW, 420, '#252b40', '#39435e', '#171b2b', 12);
   ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = 'bold 17px system-ui, sans-serif';
-  ctx.fillText('Jakość tekstur', viewW / 2, 169);
+  ctx.fillText(uiText('textures'), viewW / 2, 169);
   const textureLabel = viewW < 260
-    ? 'Tekstury: ' + (preferences.textures ? 'ULTRA' : 'standardowe')
-    : preferences.textures ? 'ULTRA · szczegółowe' : 'Standardowa · oszczędza baterię';
+    ? (preferences.language === 'pl' ? uiText('ultraShort') : uiText('textures') + ': ' + (preferences.textures ? 'ULTRA' : uiText('standard').split(' · ')[0].toLowerCase()))
+    : preferences.textures ? uiText('ultra') : uiText('standard');
   btn(viewW / 2 - Math.min(150, cardW / 2 - 14), 186, Math.min(300, cardW - 28), 44,
     textureLabel,
     () => { preferences.textures = !preferences.textures; savePreferences(); }, preferences.textures ? '#2e6b8a' : '#3a3f5a', 13);
   ctx.font = '13px system-ui, sans-serif'; ctx.fillStyle = '#c9d2e3';
-  ctx.fillText('ULTRA dodaje detale świata, platform i skinów.', viewW / 2, 254, cardW - 24);
+  ctx.fillText(uiText('textureHelp'), viewW / 2, 254, cardW - 24);
   ctx.fillStyle = '#fff'; ctx.font = 'bold 17px system-ui, sans-serif';
-  ctx.fillText('Tryb telefonu', viewW / 2, 285);
+  ctx.fillText(uiText('phone'), viewW / 2, 285);
   const options = viewW < 260
-    ? [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']]
-    : [['auto', 'Auto'], ['on', 'Włączony'], ['off', 'Wyłączony']], gap = 6;
+    ? [['auto', uiText('auto')], ['on', uiText('on')], ['off', uiText('off')]]
+    : [['auto', uiText('auto')], ['on', uiText('on')], ['off', uiText('off')]], gap = 6;
   const optionW = Math.min(132, (cardW - 32 - gap * 2) / 3), startX = (viewW - (optionW * 3 + gap * 2)) / 2;
   options.forEach(([value, label], i) => btn(startX + i * (optionW + gap), 303, optionW, 42, label,
-    () => { preferences.phone = value; savePreferences(); }, preferences.phone === value ? '#2e6b8a' : '#3a3f5a', 12));
+    () => { preferences.phone = value; savePreferences(); }, preferences.phone === value ? '#2e6b8a' : '#3a3f5a', optionW < 100 ? 9 : 12));
   ctx.fillStyle = '#c9d2e3'; ctx.font = '13px system-ui, sans-serif';
-  ctx.fillText('Dopasowuje lobby i duże przyciski dotykowe.', viewW / 2, 370, cardW - 24);
-  ctx.fillText('W grze: ◀ ▶ ruch · SKOK · DASH · ↓ spadek', viewW / 2, 390, cardW - 24);
-  ctx.fillText('Ustawienia zapisują się na tym urządzeniu.', viewW / 2, 410, cardW - 24);
+  ctx.fillText(uiText('phoneHelp'), viewW / 2, 370, cardW - 24);
+  ctx.fillText(uiText('controls'), viewW / 2, 390, cardW - 24);
+  ctx.fillText(uiText('saved'), viewW / 2, 410, cardW - 24);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui, sans-serif';
+  ctx.fillText(uiText('language'), viewW / 2, 433);
+  const languageOptions = [['pl', 'Polski'], ['en', 'English'], ['tr', 'Türkçe'], ['sr', 'Српски'], ['sr-Latn', 'Srpski']];
+  const languageGap = 4, languageW = Math.min(105, (cardW - 32 - languageGap * 4) / 5);
+  const languageX = (viewW - (languageW * 5 + languageGap * 4)) / 2;
+  languageOptions.forEach(([value, label], i) => btn(languageX + i * (languageW + languageGap), 442, languageW, 34, label,
+    () => { preferences.language = value; savePreferences(); }, preferences.language === value ? '#2e6b8a' : '#3a3f5a', languageW < 65 ? 8 : 11));
   const spotifyW = Math.min(300, cardW - 28);
   const narrowSpotify = viewW < 330;
-  btn(viewW / 2 - spotifyW / 2, 435, spotifyW, 40,
+  btn(viewW / 2 - spotifyW / 2, 489, spotifyW, 40,
     narrowSpotify
-      ? (SpotifyLink.connected ? 'Galaxy · połączono' : 'Spotify · Galaxy')
-      : (SpotifyLink.connected ? 'Galaxy · Spotify połączono' : 'Spotify dla Galaxy (opcjonalne)'),
+      ? (SpotifyLink.connected ? uiText('spotifySmallConnected') : uiText('spotifySmall'))
+      : (SpotifyLink.connected ? uiText('spotifyConnected') : uiText('spotifyOptional')),
     SpotifyLink.open, '#1db954', narrowSpotify ? 13 : 15);
 }
 function crateArt(kind, x, y, w, col, hv) {
@@ -2476,20 +2771,33 @@ function draw(t) {
   }
   for (const o of spikes) {
     const n = Math.max(1, Math.round(o.w / 12)), tw = o.w / n;
+    const metal = ctx.createLinearGradient(o.x, o.y, o.x + o.w, o.y + o.h);
+    metal.addColorStop(0, '#f7fbff'); metal.addColorStop(.38, '#aeb8c2'); metal.addColorStop(.72, '#687582'); metal.addColorStop(1, '#dce3e9');
+    ctx.fillStyle = 'rgba(15,20,26,.42)'; ctx.fillRect(o.x + 1, o.y + o.h - 2, o.w, 4);
     for (let i = 0; i < n; i++) {
-      const metal = ctx.createLinearGradient(o.x + i * tw, o.y, o.x + i * tw + tw, o.y + o.h);
-      metal.addColorStop(0, '#f2f5f7'); metal.addColorStop(.38, '#9ca7b1'); metal.addColorStop(1, '#4b5560');
       ctx.fillStyle = metal; ctx.beginPath();
       ctx.moveTo(o.x + i * tw, o.y + o.h); ctx.lineTo(o.x + i * tw + tw / 2, o.y); ctx.lineTo(o.x + (i + 1) * tw, o.y + o.h); ctx.fill();
       ctx.fillStyle = '#5c6068'; ctx.beginPath();
       ctx.moveTo(o.x + i * tw + tw / 2, o.y); ctx.lineTo(o.x + (i + 1) * tw, o.y + o.h); ctx.lineTo(o.x + (i + 1) * tw - 4, o.y + o.h); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,.62)'; ctx.lineWidth = .8;
+      ctx.strokeStyle = 'rgba(255,255,255,.72)'; ctx.lineWidth = .8;
       ctx.beginPath(); ctx.moveTo(o.x + i * tw + tw / 2, o.y + 2); ctx.lineTo(o.x + i * tw + tw * .22, o.y + o.h - 2); ctx.stroke();
     }
   }
   for (const o of saws) if (o.x > cam - 40 && o.x < cam + viewW + 40) sawDraw(o, t);
   if (goal) portal(goal, t);
 
+  ctx.save();
+  for (const mark of dashTrail) {
+    if (mark.x + p.w < cam || mark.x > cam + viewW) continue;
+    ctx.globalCompositeOperation = mark.hue == null ? 'source-over' : 'lighter';
+    ctx.globalAlpha = .14;
+    ctx.fillStyle = mark.color || 'hsl(' + mark.hue + ',100%,62%)';
+    ctx.fillRect(mark.x, mark.y + 4, p.w, p.h - 8);
+    ctx.globalAlpha = .3;
+    ctx.fillStyle = 'rgba(255,255,255,.82)';
+    ctx.fillRect(mark.x + (mark.face > 0 ? p.w - 2 : 0), mark.y + 6, 2, p.h - 12);
+  }
+  ctx.restore();
   const mySkin = getSkin(save.skin);
   for (const tr of trail) {
     if (tr.type === 'howl-lava') {
@@ -2587,26 +2895,28 @@ function draw(t) {
   if (lv < 0 && reveal) drawReveal(t);
 
   // HUD
-  const hudX = phoneMode() ? 70 : 16;
+  const mobileHud = phoneMode(), hudX = mobileHud ? 70 : 16;
+  const hudY = mobileHud ? (lv === SPOTIFY_LV ? 140 : 70) : 26;
   ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui, sans-serif';
   ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4;
   const levelTitle = lv === INFINITY_LV ? 'INFINITY' :
     lv === SPOTIFY_LV ? '♫ ' + spotifyGameTrackId.slice(0, 8) + ' · ' + Math.round(spotifyGameBeatState().bpm) + ' BPM' : LEVELS[lv] && LEVELS[lv].name;
-  if (lv >= 0) ctx.fillText(levelTitle || 'SPOTIFY', hudX, 26, viewW - hudX - 16);
+  if (lv >= 0) ctx.fillText(levelTitle || 'SPOTIFY', hudX, hudY, viewW - hudX - 16);
   ctx.shadowBlur = 0;
   if (lv >= 0) {
     const dashW = phoneMode() ? 68 : 90;
-    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(hudX, 36, dashW, 8);
-    ctx.fillStyle = dashCd > 0 ? '#ffb74d' : '#4dd0e1'; ctx.fillRect(hudX, 36, dashW * (1 - Math.max(0, dashCd) / DASH_CD), 8);
+    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(hudX, hudY + 10, dashW, 8);
+    ctx.fillStyle = dashCd > 0 ? '#ffb74d' : '#4dd0e1'; ctx.fillRect(hudX, hudY + 10, dashW * (1 - Math.max(0, dashCd) / DASH_CD), 8);
     ctx.fillStyle = '#fff'; ctx.font = '12px system-ui, sans-serif';
     const controlHint = lv === SPOTIFY_LV ? '←/→ tempo ±100 BPM · E – dash · Esc – lobby' :
       (phoneMode() ? 'DASH · LOBBY' : 'E – dash · Esc – lobby');
-    ctx.fillText(controlHint, phoneMode() ? hudX + 76 : 112, 44, viewW - hudX - 84);
+    ctx.fillText(controlHint, phoneMode() ? hudX + 76 : 112, hudY + 18, viewW - hudX - 84);
   }
   if (lv >= 0 && lv !== INFINITY_LV && lv !== SPOTIFY_LV) {
     const bw = Math.min(300, viewW * .4), bx = (viewW - bw) / 2;
-    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(bx, 16, bw, 8);
-    ctx.fillStyle = '#22d3ee'; ctx.fillRect(bx, 16, bw * Math.min(1, p.x / goal.x), 8);
+    const progressY = mobileHud ? hudY - 12 : 16;
+    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(bx, progressY, bw, 8);
+    ctx.fillStyle = '#22d3ee'; ctx.fillRect(bx, progressY, bw * Math.min(1, p.x / goal.x), 8);
   }
   if (lv === INFINITY_LV) {
     ctx.fillStyle = '#fff'; ctx.font = 'bold 16px system-ui, sans-serif'; ctx.textAlign = 'right';
@@ -2638,7 +2948,12 @@ function draw(t) {
 
 let prev = performance.now();
 function loop(now) {
-  const dtms = now - prev; if (!document.hidden && dtms < 1000) playTime += dtms / 1000;
+  if (document.hidden) {
+    prev = now;
+    requestAnimationFrame(loop);
+    return;
+  }
+  const dtms = now - prev; if (dtms < 1000) playTime += dtms / 1000;
   const dt = Math.min(3, dtms / 16.667); prev = now;
   update(dt); draw(now);
   requestAnimationFrame(loop);
