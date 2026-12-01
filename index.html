@@ -2350,7 +2350,7 @@ function drawBlock(x, y, w, h, sk, d, glowScale = 1) {
     ctx.shadowColor = 'hsl(' + hue + ',100%,62%)'; ctx.shadowBlur = Math.min(8, Math.max(2, w * .16));
     ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, w - ctx.lineWidth, h - ctx.lineWidth);
     ctx.shadowBlur = 0;
-    ctx.strokeStyle = 'rgba(255,255,255,.62)'; ctx.lineWidth = Math.max(.65, Math.min(w, h) * .025);
+    ctx.strokeStyle = 'rgba(255,255,255,.26)'; ctx.lineWidth = Math.max(.65, Math.min(w, h) * .025);
     ctx.strokeRect(x + ctx.lineWidth, y + ctx.lineWidth, w - ctx.lineWidth * 2, h - ctx.lineWidth * 2);
     ctx.beginPath();
     ctx.moveTo(x, y); ctx.lineTo(x + d, y - d * .8); ctx.lineTo(x + w + d, y - d * .8); ctx.lineTo(x + w, y);
@@ -2811,7 +2811,7 @@ function draw(t) {
     if (tr.type === 'rgb') {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = tr.a * .78;
+      ctx.globalAlpha = tr.a * .7;
       const direction = tr.face || face, edge = tr.x + (direction > 0 ? 0 : p.w);
       const length = p.w * (2.4 + tr.a * 3.8), centerY = tr.y + p.h * .52;
       const endX = edge - direction * length, hue = tr.hue || 0;
@@ -2827,7 +2827,7 @@ function draw(t) {
         edge - direction * length * .7, centerY + wave, endX, centerY);
       ctx.stroke();
       ctx.shadowBlur = 0; ctx.lineWidth = Math.max(1.5, p.w * .07);
-      ctx.strokeStyle = 'rgba(255,255,255,.82)'; ctx.stroke();
+      ctx.strokeStyle = 'hsla(' + ((hue + 24) % 360) + ',100%,72%,.72)'; ctx.stroke();
       ctx.restore();
       continue;
     }
