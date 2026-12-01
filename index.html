@@ -365,8 +365,6 @@ let spotifyEmbedPosition = 0, spotifyEmbedUpdatedAt = 0, spotifyEmbedPlaying = f
 const SPOTIFY_GAME_BPM = 120;
 const MAX_TRAIL_POINTS = 24;
 const MAX_CUSTOM_TRAIL_POINTS = 16;
-const MAX_DASH_TRAIL_POINTS = 160;
-let dashTrail = [];
 let spotifyRun = { nextBeat: 0, nextX: 530, lastY: 440, platformCount: 1, lastSafePlatform: null };
 const GENERATED_PLATFORMS_AHEAD = 2;
 const GENERATED_SPOTIFY_PLATFORMS_AHEAD = 8;
@@ -493,7 +491,7 @@ const DASH_SPEED = 6.5, DASH_TIME = 14, DASH_CD = 70;
 let invul = 0, earned = 0, winTimer = 0, cam = 0, face = 1, dashT = 0, dashCd = 0, dashDir = 1, trail = [], doorBack = 0, jellyImpact = 0;
 
 function load(i, sx) {
-  lv = i; winTimer = 0; dashT = 0; dashCd = 0; invul = 0; trail = []; dashTrail = []; cam = 0; jellyImpact = 0;
+  lv = i; winTimer = 0; dashT = 0; dashCd = 0; invul = 0; trail = []; cam = 0; jellyImpact = 0;
   spotifyModeMusic(i === SPOTIFY_LV);
   document.body.classList.toggle('game-active', i >= 0);
   for (const k in keys) keys[k] = false;
@@ -1313,8 +1311,7 @@ function update(dt) {
   if (invul > 0) invul -= dt;
   if (keys['e'] && dashCd <= 0 && dashT <= 0) { dashT = DASH_TIME; dashCd = DASH_CD; dashDir = face; }
 
-  const isDashing = dashT > 0;
-  if (isDashing) {
+  if (dashT > 0) {
     p.x += dashDir * DASH_SPEED * movementMultiplier * dt; p.vy = 0; dashT -= dt;
   } else {
     if (keys['a']) { p.x -= SPEED * movementMultiplier * dt; face = -1; }
@@ -1328,11 +1325,6 @@ function update(dt) {
   if (dashT <= 0) p.vy = Math.min(p.vy + GRAVITY * dt, keys['s'] ? MAX_FALL_FAST : MAX_FALL);
   p.y += p.vy * dt;
   p.x = Math.max(0, Math.min(WORLD_W - p.w, p.x));
-  if (isDashing) {
-    const color = save.skin === 'rgb' ? null : getSkin(save.skin).c1;
-    dashTrail.push({ x: p.x, y: p.y, face: dashDir, color, hue: color ? null : (NOW / 8) % 360 });
-    if (dashTrail.length > MAX_DASH_TRAIL_POINTS) dashTrail.splice(0, dashTrail.length - MAX_DASH_TRAIL_POINTS);
-  }
   const horizontalInput = keys['a'] || keys['d'] || dashT > 0;
   if (save.skin === 'printstream' && horizontalInput) {
     trail.push({ type: 'printstream', x: p.x, y: p.y, a: .75, face });
@@ -1340,6 +1332,8 @@ function update(dt) {
     trail.push({ type: 'howl-lava', x: p.x + p.w * (.5 - face * .18), y: p.y + p.h * .72, a: .85, face, born: NOW });
   } else if (save.skin === 'rgb' && horizontalInput) {
     trail.push({ type: 'rgb', x: p.x, y: p.y, a: .9, hue: (NOW / 8) % 360, face });
+  } else if (dashT > 0) {
+    trail.push({ x: p.x, y: p.y, a: .75, hue: (NOW / 8) % 360, face });
   }
   const maxTrailPoints = save.skin === 'rgb' || save.skin === 'printstream' ? MAX_CUSTOM_TRAIL_POINTS : MAX_TRAIL_POINTS;
   if (trail.length > maxTrailPoints) trail.splice(0, trail.length - maxTrailPoints);
@@ -1518,49 +1512,17 @@ function shadow(cx, sy, rx, a) {
   ctx.fillStyle = 'rgba(0,0,0,' + a + ')'; ctx.beginPath(); ctx.ellipse(cx, sy + 4, rx, rx * .25, 0, 0, 7); ctx.fill();
 }
 function sawDraw(o, t) {
-  ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(t / 120);
-  const radius = o.r * 1.28;
-  const blade = (radius, fill) => {
-    ctx.beginPath();
-    for (let i = 0; i < 24; i++) {
-      const a = i * Math.PI / 12, r = i % 2 ? radius * .84 : radius;
-      const px = Math.cos(a) * r, py = Math.sin(a) * r;
-      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  for (const pass of [0, 1]) {
+    ctx.save(); ctx.translate(o.x + (pass ? 0 : 5), o.y + (pass ? 0 : -4)); ctx.rotate(t / 120);
+    ctx.fillStyle = pass ? '#c3c9d2' : '#6b717b'; ctx.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const a = i * Math.PI / 8, r = i % 2 ? o.r * .75 : o.r;
+      ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
     }
-    ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
-  };
-  ctx.fillStyle = 'rgba(0,0,0,.38)'; ctx.beginPath(); ctx.ellipse(2, 4, radius + 2, radius + 1, 0, 0, Math.PI * 2); ctx.fill();
-  blade(radius, '#202832');
-  const steel = ctx.createLinearGradient(-radius, -radius, radius, radius);
-  steel.addColorStop(0, '#f7fafc'); steel.addColorStop(.2, '#8795a3');
-  steel.addColorStop(.42, '#e3e9ee'); steel.addColorStop(.68, '#64717e'); steel.addColorStop(1, '#d4dbe1');
-  blade(radius - 1.5, steel);
-  const disc = ctx.createRadialGradient(-radius * .28, -radius * .32, 1, 0, 0, radius * .82);
-  disc.addColorStop(0, '#edf1f4'); disc.addColorStop(.28, '#aeb8c2');
-  disc.addColorStop(.72, '#596571'); disc.addColorStop(1, '#303943');
-  ctx.fillStyle = disc; ctx.beginPath(); ctx.arc(0, 0, radius * .78, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,.72)'; ctx.lineWidth = 1.2;
-  ctx.beginPath(); ctx.arc(0, 0, radius * .76, 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = 'rgba(18,25,32,.78)'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.arc(0, 0, radius * .57, 0, Math.PI * 2); ctx.stroke();
-  for (let i = 0; i < 6; i++) {
-    const a = i * Math.PI / 3, sx = Math.cos(a) * radius * .47, sy = Math.sin(a) * radius * .47;
-    ctx.save(); ctx.translate(sx, sy); ctx.rotate(a);
-    ctx.fillStyle = 'rgba(24,32,40,.7)'; ctx.fillRect(-1.2, -3.2, 2.4, 6.4);
+    ctx.fill();
+    if (pass) { ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(0, 0, 5, 0, 7); ctx.fill(); }
     ctx.restore();
   }
-  for (let i = 0; i < 8; i++) {
-    const a = i * Math.PI / 4, bx = Math.cos(a) * radius * .64, by = Math.sin(a) * radius * .64;
-    ctx.fillStyle = '#27313b'; ctx.beginPath(); ctx.arc(bx, by, 1.7, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.72)'; ctx.beginPath(); ctx.arc(bx - .35, by - .35, .65, 0, Math.PI * 2); ctx.fill();
-  }
-  const hub = ctx.createRadialGradient(-2, -2, 1, 0, 0, radius * .28);
-  hub.addColorStop(0, '#ffffff'); hub.addColorStop(.35, '#aeb8c2'); hub.addColorStop(.72, '#56616d'); hub.addColorStop(1, '#1d252d');
-  ctx.fillStyle = hub; ctx.beginPath(); ctx.arc(0, 0, radius * .27, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,.72)'; ctx.lineWidth = .8;
-  ctx.beginPath(); ctx.arc(0, 0, radius * .2, 0, Math.PI * 2); ctx.stroke();
-  ctx.fillStyle = '#d74436'; ctx.beginPath(); ctx.arc(0, 0, radius * .09, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
 }
 function portal(g, t) {
   const cx = g.x + g.w / 2, cy = g.y + g.h / 2;
@@ -2417,21 +2379,21 @@ function drawHat(id, x, y, w) {
 function ultraJellyUnlocked() {
   return save.usedCodes.includes('invincible') || save.usedCodes.includes('galaretka');
 }
-function drawPlayer(x, y, w, h, face, skinId, hatId, airMotion, impact = 0, ultraJelly = false) {
+function drawPlayer(x, y, w, h, face, skinId, hatId, airMotion, impact = 0, ultraJelly = false, stableMotion = false) {
   ctx.save();
   if (airMotion != null || impact > 0) {
     const power = ultraJelly ? 1.8 : .9;
     const speed = airMotion == null ? 0 : Math.min(1, Math.abs(airMotion) / MAX_FALL_FAST);
     const easedSpeed = speed * speed * (3 - 2 * speed);
     const stretch = Math.min(ultraJelly ? .5 : .25, (.045 + easedSpeed * .16) * power);
-    const wobble = Math.sin(NOW / (ultraJelly ? 32 : 52)) * (ultraJelly ? .055 : .02) * (airMotion == null ? 0 : 1);
+    const wobble = stableMotion ? 0 : Math.sin(NOW / (ultraJelly ? 32 : 52)) * (ultraJelly ? .055 : .02) * (airMotion == null ? 0 : 1);
     const airScaleX = airMotion >= 0 ? 1 + stretch * .24 : 1 - stretch * .42;
     const airScaleY = airMotion >= 0 ? 1 - stretch * .32 : 1 + stretch;
     const landing = Math.min(1, impact);
     const easedLanding = landing * landing * (3 - 2 * landing);
     const impactScale = easedLanding * (ultraJelly ? .42 : .18);
     ctx.translate(x + w / 2, y + h / 2);
-    if (ultraJelly && airMotion != null) ctx.rotate(Math.sin(NOW / 37) * .1);
+    if (ultraJelly && airMotion != null && !stableMotion) ctx.rotate(Math.sin(NOW / 37) * .1);
     ctx.scale((airMotion == null ? 1 : airScaleX) + impactScale + wobble,
       (airMotion == null ? 1 : airScaleY) - impactScale - wobble);
     x = -w / 2; y = -h / 2;
@@ -2786,18 +2748,6 @@ function draw(t) {
   for (const o of saws) if (o.x > cam - 40 && o.x < cam + viewW + 40) sawDraw(o, t);
   if (goal) portal(goal, t);
 
-  ctx.save();
-  for (const mark of dashTrail) {
-    if (mark.x + p.w < cam || mark.x > cam + viewW) continue;
-    ctx.globalCompositeOperation = mark.hue == null ? 'source-over' : 'lighter';
-    ctx.globalAlpha = .14;
-    ctx.fillStyle = mark.color || 'hsl(' + mark.hue + ',100%,62%)';
-    ctx.fillRect(mark.x, mark.y + 4, p.w, p.h - 8);
-    ctx.globalAlpha = .3;
-    ctx.fillStyle = 'rgba(255,255,255,.82)';
-    ctx.fillRect(mark.x + (mark.face > 0 ? p.w - 2 : 0), mark.y + 6, 2, p.h - 12);
-  }
-  ctx.restore();
   const mySkin = getSkin(save.skin);
   for (const tr of trail) {
     if (tr.type === 'howl-lava') {
@@ -2878,7 +2828,8 @@ function draw(t) {
   }
   ctx.globalAlpha = 1;
   if (invul > 0 && Math.floor(NOW / 80) % 2) ctx.globalAlpha = .45;
-  drawPlayer(p.x, p.y, p.w, p.h, face, save.skin, save.hat, p.onGround ? null : p.vy, jellyImpact, ultraJellyUnlocked());
+  drawPlayer(p.x, p.y, p.w, p.h, face, save.skin, save.hat, p.onGround ? null : p.vy, jellyImpact, ultraJellyUnlocked(),
+    dashT > 0 || dashCd > DASH_CD - DASH_TIME - 1);
   ctx.globalAlpha = 1;
   ctx.restore();
 
